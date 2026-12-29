@@ -108,7 +108,7 @@ export default function Safar() {
     map.current = m;
     const el = document.createElement('div');
     el.className = 'drop'; el.innerHTML = '<i></i><i></i><svg viewBox="0 0 40 54" aria-hidden="true"><path d="M20 2C20 2 4 24 4 35a16 16 0 0 0 32 0C36 24 20 2 20 2Z"/><path d="M12 34a8.5 8.5 0 0 0 7 9" fill="none"/></svg>';
-    marker.current = new Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '1' });
+    marker.current = new Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.4' });
     m.on('click', e => { void begin([e.lngLat.lng, e.lngLat.lat]); });
     const free = (e: { originalEvent?: unknown }) => { if (e.originalEvent && ride.current?.following) { ride.current.following = false; m.setCenterClampedToGround(true); setFollowing(false); } };
     m.on('dragstart', free); m.on('rotatestart', free); m.on('pitchstart', free); m.on('wheel', free); m.on('touchmove', e => { if (e.points.length > 1) free(e); });

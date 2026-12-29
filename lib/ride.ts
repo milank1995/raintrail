@@ -1,9 +1,13 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { LngLat, Trip } from './types';
-import { SATELLITE, TERRAIN } from './mapStyle';
+import { EXAGGERATION, SATELLITE, TERRAIN } from './mapStyle';
 
 const RAD = Math.PI / 180;
-const PITCH = 70;
+const PITCH = 70, STEEP_PITCH = 48; // on the plains, and among high mountains
+const STEEP_ZOOM = 9.6;     // never higher up than this among high mountains
+const FLAT = 300, STEEP = 1500; // metres between the lowest and highest ground nearby
+const NEARBY = 7;           // km around the drop that count as nearby
+const TURN = 60, RISE = 1;  // most the camera may turn (degrees) and zoom (levels) in a second
 const LOW = 12, HIGH = 8.7; // zoom at the stops, and on the long stretches between them
 const SLOW = 3;             // km/s at LOW; doubles with each zoom level up
 const CLIMB = 0.45;         // zoom levels per second
@@ -54,6 +58,10 @@ export class Ride {
   private bearing: number;
   private ground: number | null = null;
   private zoom = LOW;
+  private pitch = PITCH;
+  private relief = 0;      // 0 on the plains to 1 among high mountains, as last measured
+  private steep = 0;       // the same, blended over time
+  private measured = 0;    // when the ground was last measured
   private frame = 0;
   private last = 0;
   private asked = new Set<string>();
@@ -158,7 +166,7 @@ export class Ride {
   seek(km: number) { this.position = clamp(km, 0, this.km); this.clock = this.sample(this.time, this.position); if (!this.frame) this.start(); }
   play() { if (this.position >= this.km - 0.01) this.seek(0); this.playing = true; this.start(); }
   pause() { this.playing = false; }
-  follow() { this.following = true; this.ground = null; this.bearing = this.map.getBearing(); this.zoom = this.map.getZoom(); this.start(); }
+  follow() { this.following = true; this.ground = null; this.bearing = this.map.getBearing(); this.zoom = this.map.getZoom(); this.pitch = this.map.getPitch(); this.start(); }
 
   start() {
     this.rest = 0;
@@ -182,7 +190,9 @@ export class Ride {
     this.last = now;
     if (this.playing) {
       this.wait(raw);
-      this.clock += dt * this.speed * this.flow;
+      // lower than planned among mountains, so slower too: the ground passes at the same pace
+      const plan = this.sample(this.level, this.position);
+      this.clock += dt * this.speed * this.flow * 2 ** (plan - this.height(plan));
       this.position = this.kmAt(this.clock);
       this.watch(raw);
     }
@@ -196,21 +206,46 @@ export class Ride {
   private place(dt: number) {
     const km = this.position, target: LngLat = [this.sample(this.track[0], km), this.sample(this.track[1], km)];
     const soft = (rate: number) => 1 - Math.exp(-dt * rate);
-    this.bearing += turn(this.bearing, this.sample(this.heading, km)) * soft(1.5);
-    const level = this.sample(this.level, km), gap = Math.abs(level - this.zoom);
-    this.zoom += (level - this.zoom) * soft(2.4);
-    this.settled = gap < 0.02 && Math.abs(turn(this.bearing, this.sample(this.heading, km))) < 0.3;
+    const most = (step: number, perSecond: number) => clamp(step, -perSecond * dt, perSecond * dt);
+    this.measure();
+    // two soft steps in a row, so the view tilts over about two seconds without a jolt at either end
+    this.steep += (this.relief - this.steep) * soft(2.4);
+    const pitch = PITCH + (STEEP_PITCH - PITCH) * this.steep;
+    this.pitch += (pitch - this.pitch) * soft(2.4);
+    this.bearing += most(turn(this.bearing, this.sample(this.heading, km)) * soft(1.5), TURN);
+    const level = this.height(this.sample(this.level, km)), gap = Math.abs(level - this.zoom);
+    this.zoom += most((level - this.zoom) * soft(2.4), RISE);
+    this.settled = gap < 0.02 && Math.abs(pitch - this.pitch) < 0.1 && Math.abs(this.relief - this.steep) < 0.01 && Math.abs(turn(this.bearing, this.sample(this.heading, km))) < 0.3;
     const g = this.map.queryTerrainElevation(target);
     if (g !== null) this.ground = this.ground === null ? g : this.ground + (g - this.ground) * soft(1.3);
-    this.map.jumpTo({ center: target, bearing: this.bearing, pitch: PITCH, zoom: this.zoom, elevation: this.ground ?? 0 });
+    this.map.jumpTo({ center: target, bearing: this.bearing, pitch: this.pitch, zoom: this.zoom, elevation: this.ground ?? 0 });
     if (this.playing) this.fetchAhead(km);
+  }
+
+  /** The planned zoom, kept closer to the ground among mountains. */
+  private height(level: number): number { return Math.max(level, HIGH + (STEEP_ZOOM - HIGH) * this.steep); }
+
+  /** Four times a second, see how mountainous the ground around the drop is. */
+  private measure() {
+    if (this.last - this.measured < 250) return;
+    this.measured = this.last;
+    const [lng, lat] = this.point();
+    let low = Infinity, high = -Infinity, seen = 0;
+    for (let ring = 0; ring <= 3; ring++) for (let i = 0; i < (ring ? ring * 8 : 1); i++) {
+      const a = (i / (ring * 8 || 1)) * 2 * Math.PI, d = ((ring / 3) * NEARBY) / 111.2;
+      const h = this.map.queryTerrainElevation([lng + (Math.sin(a) * d) / Math.cos(lat * RAD), lat + Math.cos(a) * d]);
+      if (!h) continue; // the map gives 0 where the terrain has not loaded
+      const land = Math.max(0, h); // the terrain also has the sea floor
+      seen++; low = Math.min(low, land); high = Math.max(high, land);
+    }
+    if (seen >= 25) this.relief = ease(((high - low) / EXAGGERATION - FLAT) / (STEEP - FLAT));
   }
 
   /** Ask for the ground ahead early, so that it is in the browser cache when the camera gets there. */
   private fetchAhead(km: number) {
     const pace = this.kmAt(this.clock + 9 * this.speed) - km;
     for (let s = 1; s <= 5 && this.pending < 8; s++) {
-      const ahead = km + (pace * s) / 5, [lng, lat] = this.point(ahead), z = this.sample(this.level, ahead);
+      const ahead = km + (pace * s) / 5, [lng, lat] = this.point(ahead), z = this.height(this.sample(this.level, ahead));
       for (const [url, zz] of [[SATELLITE, Math.round(z) + 1], [TERRAIN, Math.min(12, Math.floor(z))]] as const) {
         const n = 2 ** zz, x = Math.floor(((lng + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan(lat * RAD) + 1 / Math.cos(lat * RAD)) / Math.PI) / 2) * n);
         const u = url.replace('{z}', `${zz}`).replace('{x}', `${x}`).replace('{y}', `${y}`);

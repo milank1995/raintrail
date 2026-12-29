@@ -3,7 +3,7 @@ import { ENGLISH } from './names';
 
 export const SATELLITE = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
 export const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-export const EXAGGERATION = 1.7;
+export const EXAGGERATION = 1.25;
 /** How dark everything outside India is on the opening map. */
 export const DIM = 0.55;
 
