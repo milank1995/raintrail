@@ -33,6 +33,7 @@ const DAMS: [string, number, number][] = [
 const FAR: [string, number, number][] = [['Rajshahi, Bangladesh', 24.36, 88.6], ['Chandpur, Bangladesh', 23.23, 90.65], ['Sukkur, Pakistan', 27.7, 68.86], ['Hyderabad, Sindh', 25.38, 68.3]];
 const GHAT = [[21, 73.9], [20, 73.6], [19.4, 73.7], [18.75, 73.45], [17.9, 73.7], [17, 73.85], [16.4, 73.95], [15.3, 74.35], [14.5, 74.8], [13.2, 75.25], [12.4, 75.7], [11.4, 76.5], [10.3, 77], [9.6, 77.25], [8.7, 77.35]];
 const SMALL = 'Chhoti dhaara';
+const BIG = 5.5; // log10 of the population, so about 3 lakh people
 
 let cached: Net | null = null;
 function net(): Net {
@@ -192,15 +193,15 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
     return k;
   };
   const gap = Math.max(18, km / 22), used: number[] = [0];
-  const place = (n: string, q: LngLat, max: number, kind: EventKind, force = false) => {
+  const place = (n: string, q: LngLat, max: number, kind: EventKind, force = false, big = false) => {
     const i = nearest(q, max);
     if (i < 0 || at[i] < 4 || km - at[i] < 6 || n === name || (!force && used.some(v => Math.abs(v - at[i]) < gap))) return;
-    used.push(at[i]); events.push({ km: at[i], name: n, kind });
+    used.push(at[i]); events.push({ km: at[i], name: n, kind, ...(big && { big }) });
   };
   type EventKind = TripEvent['kind'];
   for (const [n, la, lo] of DAMS) place(n, [lo, la], 9, 'dam', true);
   for (const [n, la, lo] of FAR) place(n, [lo, la], 12, 'town', true);
-  for (const t of [...w.towns].sort((a, b) => b[1] - a[1])) if (t[1] > 4.2) place(t[0], [t[2], t[3]], 7, 'town');
+  for (const t of [...w.towns].sort((a, b) => b[1] - a[1])) if (t[1] > 4.2) place(t[0], [t[2], t[3]], 7, 'town', false, t[1] >= BIG);
   events.push({ km, name: end, note: endNote, kind: 'end' });
   events.sort((a, b) => a.km - b.km);
 

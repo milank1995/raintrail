@@ -1,6 +1,6 @@
 export type LngLat = [number, number];
 export type EventKind = 'start' | 'join' | 'town' | 'dam' | 'border' | 'end';
-export interface TripEvent { km: number; name: string; note?: string; kind: EventKind }
+export interface TripEvent { km: number; name: string; note?: string; kind: EventKind; big?: boolean /* a large city */ }
 export interface RiverPart { name: string; from: number; to: number }
 export interface Why {
   sea: string;        // the nearer sea the drop did not reach

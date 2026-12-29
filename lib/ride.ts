@@ -4,6 +4,12 @@ import { SATELLITE, TERRAIN } from './mapStyle';
 
 const RAD = Math.PI / 180;
 const PITCH = 70;
+const LOW = 12, HIGH = 8.7; // zoom at the stops, and on the long stretches between them
+const SLOW = 3;             // km/s at LOW; doubles with each zoom level up
+const CLIMB = 0.45;         // zoom levels per second
+const PATIENCE = 1.5;       // seconds a tile may be missing before the ride slows
+const SLOWEST = 0.6;        // share of the planned speed to keep while waiting
+const HOLD = 6;             // km to stay low on either side of a stop
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
 const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
@@ -42,16 +48,20 @@ export class Ride {
   private line: [Float64Array, Float64Array];
   private track: [Float64Array, Float64Array];
   private heading: Float64Array;
-  private time: Float64Array; // seconds needed to reach each sample
+  private level: Float64Array; // zoom at each sample
+  private time: Float64Array;  // seconds needed to reach each sample
   private clock = 0;
   private bearing: number;
   private ground: number | null = null;
-  private zoom = 12.4;
+  private zoom = LOW;
   private frame = 0;
   private last = 0;
   private asked = new Set<string>();
   private pending = 0;
-  private slow = 0;
+  private slow = 0;        // seconds for which the frame rate has stayed low
+  private frameTime = 1 / 60;
+  private flow = 1;        // share of the planned speed, lower while tiles are missing
+  private missing = 0;     // seconds for which tiles have been missing
   private rest = 0;
   private settled = false;
   private ratio: number;
@@ -85,24 +95,48 @@ export class Ride {
       h[i] = i ? h[i - 1] + turn(h[i - 1] % 360, raw) : raw; // unwrapped, so it can be smoothed
     }
     this.heading = smooth(h, wide * 0.6);
-    this.bearing = this.heading[0];
 
-    // Slow at the start and near each confluence, quicker on the long plains.
-    const joins = trip.events.filter(e => e.kind === 'join' || e.kind === 'dam').map(e => e.km);
-    this.time = new Float64Array(n + 1);
-    const reach = clamp(this.km / 60, 1.5, 12);
-    let j = 0;
-    for (let i = 1; i <= n; i++) {
+    // Low and slow at the places worth seeing, high and fast between them. The
+    // speed always matches the height, so the ground passes at the same pace on
+    // screen and the map needs about the same number of new tiles each second.
+    const stops = [0, ...trip.events.filter(e => e.kind === 'join' || e.kind === 'dam' || e.big).map(e => e.km), this.km].sort((a, b) => a - b);
+    const hold = Math.min(HOLD, this.km / 10);
+    this.level = new Float64Array(n + 1);
+    for (let i = 0, j = 0; i <= n; i++) {
       const d = i * this.step;
-      while (j < joins.length - 1 && Math.abs(joins[j + 1] - d) < Math.abs(joins[j] - d)) j++;
-      const calm = joins.length ? 0.5 + 0.5 * ease(Math.abs(joins[j] - d) / reach) : 1;
-      const v = (0.16 + 0.84 * ease(d / Math.min(90, this.km / 3))) * calm * (0.35 + 0.65 * ease((this.km - d) / reach));
-      this.time[i] = this.time[i - 1] + this.step / v;
+      while (j < stops.length - 1 && Math.abs(stops[j + 1] - d) <= Math.abs(stops[j] - d)) j++;
+      // with speed tied to height, this climbs CLIMB zoom levels per second
+      const up = Math.log2(1 + (Math.max(0, Math.abs(stops[j] - d) - hold) * CLIMB * Math.LN2) / SLOW);
+      this.level[i] = LOW - Math.min(LOW - HIGH, up);
     }
-    this.seconds = clamp(28 + this.km / 16, 24, 150);
-    const k = this.seconds / this.time[n];
-    for (let i = 0; i <= n; i++) this.time[i] *= k;
+    this.time = this.timing();
+    this.level = this.calm(this.level, 0.6);
+    this.time = this.timing();
+    // from high up the river's bends pass quickly; do not swing the view at each one
+    this.heading = this.calm(this.heading, 0.8);
+    this.bearing = this.heading[0];
+    this.zoom = this.level[0];
+    this.seconds = this.time[n];
     this.ratio = map.getPixelRatio();
+  }
+
+  /** Seconds needed to reach each sample, from the height there. */
+  private timing(): Float64Array {
+    const t = new Float64Array(this.level.length);
+    for (let i = 1; i < t.length; i++) {
+      const d = i * this.step, edge = 0.25 + 0.75 * ease(Math.min(d, this.km - d) / Math.min(3, this.km / 4));
+      t[i] = t[i - 1] + this.step / (SLOW * 2 ** (LOW - this.level[i]) * edge);
+    }
+    return t;
+  }
+  /** Smooths a value over seconds of the ride instead of kilometres, as the eye sees it. */
+  private calm(v: Float64Array, seconds: number): Float64Array {
+    const rate = 20, total = this.time[this.time.length - 1], m = Math.max(2, Math.ceil(total * rate));
+    const even = smooth(Float64Array.from({ length: m + 1 }, (_, i) => this.sample(v, this.kmAt((total * i) / m))), seconds * rate);
+    return v.map((_, i) => {
+      const u = (this.time[i] / total) * m, k = Math.min(m - 1, Math.floor(u));
+      return even[k] + (even[k + 1] - even[k]) * (u - k);
+    });
   }
 
   private sample(a: Float64Array, km: number): number {
@@ -147,7 +181,8 @@ export class Ride {
     const raw = (now - this.last) / 1000, dt = Math.min(raw, 0.05);
     this.last = now;
     if (this.playing) {
-      this.clock += dt * this.speed;
+      this.wait(raw);
+      this.clock += dt * this.speed * this.flow;
       this.position = this.kmAt(this.clock);
       this.watch(raw);
     }
@@ -162,9 +197,8 @@ export class Ride {
     const km = this.position, target: LngLat = [this.sample(this.track[0], km), this.sample(this.track[1], km)];
     const soft = (rate: number) => 1 - Math.exp(-dt * rate);
     this.bearing += turn(this.bearing, this.sample(this.heading, km)) * soft(1.5);
-    const cruise = 12.5 - 1.5 * ease(km / Math.min(140, this.km * 0.35)) * clamp(this.km / 500, 0.25, 1);
-    const gap = Math.abs(cruise - this.zoom);
-    this.zoom += (cruise - this.zoom) * soft(gap > 0.6 ? 2.4 : 0.9);
+    const level = this.sample(this.level, km), gap = Math.abs(level - this.zoom);
+    this.zoom += (level - this.zoom) * soft(2.4);
     this.settled = gap < 0.02 && Math.abs(turn(this.bearing, this.sample(this.heading, km))) < 0.3;
     const g = this.map.queryTerrainElevation(target);
     if (g !== null) this.ground = this.ground === null ? g : this.ground + (g - this.ground) * soft(1.3);
@@ -174,10 +208,10 @@ export class Ride {
 
   /** Ask for the ground ahead early, so that it is in the browser cache when the camera gets there. */
   private fetchAhead(km: number) {
-    const z = Math.floor(this.zoom), pace = this.kmAt(this.clock + 9 * this.speed) - km;
+    const pace = this.kmAt(this.clock + 9 * this.speed) - km;
     for (let s = 1; s <= 5 && this.pending < 8; s++) {
-      const [lng, lat] = this.point(km + (pace * s) / 5);
-      for (const [url, zz] of [[SATELLITE, z + 1], [TERRAIN, Math.min(12, z)]] as const) {
+      const ahead = km + (pace * s) / 5, [lng, lat] = this.point(ahead), z = this.sample(this.level, ahead);
+      for (const [url, zz] of [[SATELLITE, Math.round(z) + 1], [TERRAIN, Math.min(12, Math.floor(z))]] as const) {
         const n = 2 ** zz, x = Math.floor(((lng + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan(lat * RAD) + 1 / Math.cos(lat * RAD)) / Math.PI) / 2) * n);
         const u = url.replace('{z}', `${zz}`).replace('{x}', `${x}`).replace('{y}', `${y}`);
         if (this.asked.has(u)) continue;
@@ -187,11 +221,20 @@ export class Ride {
     }
   }
 
-  /** On a slow device, draw fewer pixels instead of dropping frames. */
+  /** Ease off while the map is still loading, and pick up again once it is there. */
+  private wait(dt: number) {
+    this.missing = this.map.areTilesLoaded() ? 0 : this.missing + dt;
+    // while the camera moves, some tile at the edge is nearly always missing; only a long wait counts
+    const late = this.missing > PATIENCE;
+    this.flow += ((late ? SLOWEST : 1) - this.flow) * (1 - Math.exp(-dt * (late ? 0.8 : 1.2)));
+  }
+
+  /** On a slow device, draw fewer pixels, but only when it stays below 24 frames a second. */
   private watch(raw: number) {
     if (document.hidden || raw > 0.4) return;
-    this.slow = this.slow * 0.97 + (raw > 0.027 ? 0.03 : 0);
+    this.frameTime += (raw - this.frameTime) * 0.1;
+    this.slow = this.frameTime > 1 / 24 ? this.slow + raw : 0;
     const r = this.map.getPixelRatio();
-    if (this.slow > 0.55 && r > 0.9) { this.map.setPixelRatio(Math.max(0.85, r * 0.8)); this.slow = 0; }
+    if (this.slow > 3 && r > 1) { this.map.setPixelRatio(Math.max(1, r * 0.8)); this.slow = 0; }
   }
 }
