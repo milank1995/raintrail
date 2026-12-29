@@ -1,0 +1,87 @@
+'use client';
+
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { LngLatBounds, type Map as MapLibre } from 'maplibre-gl';
+import { decode } from '@/lib/polyline';
+import type { Trip } from '@/lib/types';
+import Sheet from './Sheet';
+
+/** Reads the map picture in the same frame it is drawn, so the map needs no slow preserveDrawingBuffer. */
+function snapshot(map: MapLibre, trip: Trip): Promise<{ image: HTMLCanvasElement; from: [number, number]; to: [number, number] }> {
+  const path = decode(trip.path), b = new LngLatBounds(path[0], path[0]);
+  path.forEach(p => b.extend(p));
+  map.setCenterClampedToGround(true);
+  map.fitBounds(b, { padding: { top: 110, bottom: 200, left: 60, right: 60 }, pitch: 0, bearing: 0, duration: 0, maxZoom: 12 });
+  return new Promise(done => {
+    let over = false;
+    const take = () => {
+      if (over) return; over = true;
+      map.once('render', () => {
+        const c = map.getCanvas(), image = document.createElement('canvas');
+        image.width = c.width; image.height = c.height; image.getContext('2d')!.drawImage(c, 0, 0);
+        const k = c.width / c.clientWidth, a = map.project(path[0]), z = map.project(path[path.length - 1]);
+        done({ image, from: [a.x * k, a.y * k], to: [z.x * k, z.y * k] });
+      });
+      map.triggerRepaint();
+    };
+    map.once('idle', take); setTimeout(take, 5000);
+  });
+}
+
+export default function ShareSheet({ trip, map, onClose }: { trip: Trip; map: RefObject<MapLibre | null>; onClose: () => void }) {
+  const [name, setName] = useState(trip.name.replace(/ ke paas$/, ''));
+  const [shot, setShot] = useState<Awaited<ReturnType<typeof snapshot>> | null>(null);
+  const [src, setSrc] = useState('');
+  const [note, setNote] = useState('');
+  const card = useRef<HTMLCanvasElement | null>(null);
+  const text = `${name} ki baarish kahan jaati hai? ${trip.rivers.map(r => r.name).join(' → ')} → ${trip.end}. ${Math.round(trip.km).toLocaleString('en-IN')} km ka safar!`;
+
+  useEffect(() => { let on = true; if (map.current) void snapshot(map.current, trip).then(s => { if (on) setShot(s); }); return () => { on = false; }; }, [map, trip]);
+  useEffect(() => {
+    if (!shot) return;
+    let on = true;
+    void Promise.all(['90px "Rozha One"', '600 34px Mukta'].map(f => document.fonts.load(f))).then(() => {
+      if (!on) return;
+      const c = document.createElement('canvas'), g = c.getContext('2d')!, W = 1080, H = 1350, M = 820;
+      c.width = W; c.height = H; card.current = c;
+      g.fillStyle = '#06303f'; g.fillRect(0, 0, W, H);
+      const { image, from, to } = shot, cx = (from[0] + to[0]) / 2, cy = (from[1] + to[1]) / 2;
+      const need = Math.max(Math.abs(from[0] - to[0]) + 260, (Math.abs(from[1] - to[1]) + 260) * (W / M));
+      const w = Math.min(image.width, Math.max(need, Math.min(image.width, image.height * (W / M)))), h = Math.min(image.height, w * (M / W)), ww = h * (W / M);
+      const sx = Math.max(0, Math.min(image.width - ww, cx - ww / 2)), sy = Math.max(0, Math.min(image.height - h, cy - h / 2)), k = W / ww;
+      g.imageSmoothingQuality = 'high'; g.drawImage(image, sx, sy, ww, h, 0, 0, W, M);
+      const dot = (p: [number, number], fill: string) => { g.beginPath(); g.arc((p[0] - sx) * k, (p[1] - sy) * k, 17, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); };
+      g.save(); g.beginPath(); g.rect(0, 0, W, M); g.clip(); dot(to, '#1593b8'); dot(from, '#e23a3a'); g.restore();
+      const fit = (s: string, font: (z: number) => string, z: number) => { do { g.font = font(z); z -= 2; } while (g.measureText(s).width > 960 && z > 28); };
+      g.fillStyle = '#fff'; fit(`${name || 'Meri'} ki boond`, z => `${z}px "Rozha One"`, 88); g.fillText(`${name || 'Meri'} ki boond`, 60, 925);
+      const r = trip.rivers.map(q => q.name), list = r.length > 6 ? [...r.slice(0, 3), '…', ...r.slice(-2)] : r;
+      g.font = '400 38px Mukta'; g.fillStyle = '#c9f3fb';
+      let line = '', y = 990;
+      [...list, trip.end].forEach((s, i, a) => { const t = s + (i < a.length - 1 ? '  →  ' : ''); if (g.measureText(line + t).width > 960) { g.fillText(line, 60, y); y += 50; line = ''; } line += t; });
+      g.fillText(line, 60, y);
+      g.fillStyle = '#fff'; g.font = '112px "Rozha One"'; g.fillText(`${Math.round(trip.km).toLocaleString('en-IN')} km`, 60, 1240);
+      g.font = '600 32px Mukta'; g.fillText(`Nadi Safar  ${location.host}`, 60, 1300);
+      setSrc(c.toDataURL('image/jpeg', 0.92));
+    });
+    return () => { on = false; };
+  }, [shot, name, trip]);
+
+  const send = () => card.current?.toBlob(async blob => {
+    if (!blob) return;
+    const file = new File([blob], 'nadi-safar.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text, url: location.href }); } catch { /* closed by the user */ } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    setNote('Image download ho gayi.');
+  }, 'image/jpeg', 0.92);
+  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${location.href}`); setNote('Link aur text copy ho gaya.'); } catch { setNote('Copy nahi hua. Browser ki permission dekho.'); } };
+
+  return (
+    <Sheet title="Apni boond ka card" onClose={onClose}>
+      <label>Gaon ya jagah ka naam<input value={name} maxLength={28} onChange={e => setName(e.target.value)} /></label>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src ? <img src={src} alt={`${name} ki boond ka share card`} /> : <div className="making" role="status">Card ban raha hai</div>}
+      <div className="row"><button className="solid" onClick={send} disabled={!src}>Share ya save karo</button><button className="line dark" onClick={copy}>Link copy karo</button></div>
+      <p className="fine" role="status">{note}</p>
+    </Sheet>
+  );
+}

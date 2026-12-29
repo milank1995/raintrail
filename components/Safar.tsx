@@ -1,0 +1,220 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import { mapStyle } from '@/lib/mapStyle';
+import { Ride } from '@/lib/ride';
+import { decode } from '@/lib/polyline';
+import type { LngLat, Town, Trip } from '@/lib/types';
+import Search from './Search';
+import RiverRuler, { type RulerHandle } from './RiverRuler';
+import WhySheet from './WhySheet';
+import ShareSheet from './ShareSheet';
+import { Icon } from './Icon';
+
+setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+
+type Phase = 'idle' | 'loading' | 'flying' | 'riding' | 'end';
+const INDIA: [LngLat, LngLat] = [[68, 7.4], [97.4, 36.2]];
+const STORIES: { label: string; name: string; at: LngLat }[] = [
+  { label: 'Godavari, poora Deccan paar', name: 'Trimbakeshwar', at: [73.532, 19.934] },
+  { label: 'Himalaya se Ganga ke saath', name: 'Rishikesh', at: [78.29, 30.1] },
+  { label: 'Leh se Sindhu', name: 'Leh', at: [77.58, 34.16] },
+];
+/** Space the opening title needs beside the map, or below it on a phone. */
+const room = () => ({ top: 60, bottom: innerWidth > 760 ? 30 : 230, left: innerWidth > 760 ? 420 : 10, right: 10 });
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export default function Safar() {
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<MapLibre | null>(null);
+  const ride = useRef<Ride | null>(null);
+  const marker = useRef<Marker | null>(null);
+  const ruler = useRef<RulerHandle>(null);
+  const job = useRef(0);
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [trip, setTrip] = useState<Trip | null>(null);
+  const [km, setKm] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [following, setFollowing] = useState(true);
+  const [speed, setSpeed] = useState(1);
+  const [towns, setTowns] = useState<Town[]>([]);
+  const [message, setMessage] = useState('');
+  const [sheet, setSheet] = useState<'why' | 'share' | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  const showAll = useCallback((path: LngLat[], ms = 2600) => {
+    const b = new LngLatBounds(path[0], path[0]);
+    path.forEach(p => b.extend(p));
+    const wide = innerWidth > 760;
+    map.current?.fitBounds(b, { padding: { top: 90, bottom: wide ? 300 : 320, left: wide ? 70 : 34, right: wide ? 70 : 34 }, pitch: 28, bearing: 0, duration: calm() ? 0 : ms, maxZoom: 12 });
+  }, []);
+
+  const begin = useCallback(async (at: LngLat, name?: string) => {
+    const m = map.current;
+    if (!m) return;
+    const id = ++job.current;
+    ride.current?.stop(); ride.current = null;
+    setSheet(null); setMessage(''); setPhase('loading'); setPlaying(false); setFollowing(true); setKm(0);
+    marker.current?.setLngLat(at).addTo(m);
+    marker.current?.getElement().setAttribute('data-fall', String(id));
+    const q = new URLSearchParams({ lat: at[1].toFixed(4), lng: at[0].toFixed(4), ...(name ? { n: name } : {}) });
+    let t: Trip;
+    try {
+      const r = await fetch(`/api/safar?${q}`);
+      const body = await r.json();
+      if (id !== job.current) return;
+      if (!r.ok) throw new Error(body.error);
+      t = body;
+    } catch (e) {
+      if (id !== job.current) return;
+      setMessage(e instanceof Error && e.message ? e.message : 'Raasta nahi mila. Internet dekh kar dobara koshish karo.');
+      marker.current?.remove(); setPhase('idle'); setTrip(null);
+      return;
+    }
+    const path = decode(t.path);
+    history.replaceState(null, '', `?${q}`);
+    setTrip(t); setPhase('flying');
+    let seen = -1;
+    const r = new Ride(m, t, path, p => marker.current?.setLngLat(p), at => {
+      ruler.current?.move(at);
+      const now = performance.now();
+      if (now - seen > 160 || at === t.km) { seen = now; setKm(at); }
+    }, () => { setPlaying(false); setPhase('end'); ride.current?.pause(); setFollowing(false); if (ride.current) ride.current.following = false; showAll(path, 3800); });
+    ride.current = r;
+    (m.getSource('trip') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.drawn() } });
+    if (calm()) { r.following = false; setFollowing(false); showAll(path); setPhase('riding'); return; }
+    const o = r.opening();
+    m.flyTo({ ...o, duration: 4200, curve: 1.5, essential: true });
+    m.once('moveend', async () => {
+      if (id !== job.current) return;
+      // give the first view a moment to sharpen, but never hold the ride up for long
+      await Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 2500))]);
+      if (id !== job.current || ride.current !== r) return;
+      r.speed = 1; setSpeed(1); r.follow(); r.play(); setPlaying(true); setPhase('riding');
+    });
+  }, [showAll]);
+
+  useEffect(() => {
+    let m: MapLibre;
+    try {
+      m = new MapLibre({
+        container: box.current!, style: mapStyle(location.origin), bounds: INDIA, fitBoundsOptions: { padding: room() },
+        maxPitch: 76, minZoom: 3, maxZoom: 14.5, pixelRatio: Math.min(devicePixelRatio, innerWidth < 760 ? 1.75 : 2), attributionControl: { compact: true },
+        fadeDuration: 200, maxTileCacheZoomLevels: 6, canvasContextAttributes: { antialias: false /* costs a third of each frame on older laptops, and the terrain hides the difference */, powerPreference: 'high-performance' }, dragRotate: true,
+      });
+    } catch { setFailed(true); return; }
+    map.current = m;
+    const el = document.createElement('div');
+    el.className = 'drop'; el.innerHTML = '<i></i><i></i><svg viewBox="0 0 40 54" aria-hidden="true"><path d="M20 2C20 2 4 24 4 35a16 16 0 0 0 32 0C36 24 20 2 20 2Z"/><path d="M12 34a8.5 8.5 0 0 0 7 9" fill="none"/></svg>';
+    marker.current = new Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '1' });
+    m.on('click', e => { void begin([e.lngLat.lng, e.lngLat.lat]); });
+    const free = (e: { originalEvent?: unknown }) => { if (e.originalEvent && ride.current?.following) { ride.current.following = false; m.setCenterClampedToGround(true); setFollowing(false); } };
+    m.on('dragstart', free); m.on('rotatestart', free); m.on('pitchstart', free); m.on('wheel', free); m.on('touchmove', e => { if (e.points.length > 1) free(e); });
+    m.once('load', () => {
+      box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+      if (process.env.NODE_ENV !== 'production' || location.hash === '#test') (window as unknown as Record<string, unknown>).nadi = { map: m, ride };
+      void fetch('/towns.json').then(r => r.json()).then((list: Town[]) => {
+        setTowns(list);
+        (m.getSource('towns') as GeoJSONSource)?.setData({ type: 'FeatureCollection', features: list.map(([n, w, lng, lat]) => ({ type: 'Feature', properties: { n, w }, geometry: { type: 'Point', coordinates: [lng, lat] } })) });
+      }).catch(() => {});
+      const q = new URLSearchParams(location.search), lat = Number(q.get('lat') || NaN), lng = Number(q.get('lng') || NaN);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) void begin([lng, lat], q.get('n') ?? undefined);
+    });
+    const pauseHidden = () => { if (document.hidden && ride.current?.playing) { ride.current.pause(); setPlaying(false); } };
+    document.addEventListener('visibilitychange', pauseHidden);
+    return () => { document.removeEventListener('visibilitychange', pauseHidden); job.current++; ride.current?.stop(); m.remove(); map.current = null; };
+  }, [begin]);
+
+  const toggle = useCallback(() => {
+    const r = ride.current;
+    if (!r) return;
+    if (r.playing) { r.pause(); setPlaying(false); return; }
+    if (phase === 'end') { r.follow(); setFollowing(true); setPhase('riding'); }
+    r.play(); setPlaying(true);
+  }, [phase]);
+  const rejoin = () => { ride.current?.follow(); setFollowing(true); };
+  // the card needs the whole river in view, so the camera is let go first
+  const openShare = () => { const r = ride.current; r?.pause(); if (r) r.following = false; setPlaying(false); setFollowing(false); setSheet('share'); };
+  const cycle = () => { const s = speed === 1 ? 2 : speed === 2 ? 4 : 1; setSpeed(s); if (ride.current) ride.current.speed = s; };
+  const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
+  const home = () => {
+    job.current++; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
+    (map.current?.getSource('trip') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+    map.current?.fitBounds(INDIA, { pitch: 0, bearing: 0, duration: calm() ? 0 : 2200, padding: room() });
+  };
+  const anywhere = () => { if (!towns.length) return; const t = towns[Math.floor(Math.random() * towns.length)]; void begin([t[2], t[3]], t[0]); };
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, button, dialog')) return;
+      if (e.code === 'Space' && trip) { e.preventDefault(); toggle(); }
+    };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [trip, toggle]);
+
+  const now = useMemo(() => {
+    if (!trip) return null;
+    const river = [...trip.rivers].reverse().find(r => km >= r.from) ?? trip.rivers[0];
+    const next = trip.events.find(e => e.km > km + 0.5);
+    const passed = [...trip.events].reverse().find(e => e.km <= km && km - e.km < Math.max(8, trip.km / 70) && e.kind !== 'start');
+    return { river: river?.name ?? trip.name, next, passed };
+  }, [trip, km]);
+  const n = (v: number) => Math.round(v).toLocaleString('en-IN');
+
+  return (
+    <main data-phase={phase}>
+      <div ref={box} className="map" role="region" aria-label="India ka 3D map. Kahin bhi tap karke boond girao." />
+      {failed && <p className="failed">Is device par 3D map nahi chal raha. Browser update karke ya doosre phone par kholo.</p>}
+      <div className="shade" aria-hidden="true" />
+
+      <header>
+        <button className="brand" onClick={home} aria-label="Nadi Safar, shuru se">Nadi Safar</button>
+        <Search towns={towns} onPick={t => void begin([t[2], t[3]], t[0])} />
+        <button className="round" onClick={anywhere} aria-label="Kahin bhi boond girao" title="Kahin bhi"><Icon name="dice" /></button>
+      </header>
+
+      {message && <p className="toast" role="alert">{message}</p>}
+
+      {phase === 'idle' && (
+        <section className="hello">
+          <h1>Ek boond kahan tak jaati hai?</h1>
+          <p>India mein kahin bhi tap karo. Boond ke saath nadi-nadi hote hue samudra tak chalo.</p>
+          <div className="stories">{STORIES.map(s => <button key={s.name} onClick={() => void begin(s.at, s.name)}><b>{s.name}</b>{s.label}</button>)}</div>
+        </section>
+      )}
+      {phase === 'loading' && <p className="wait" role="status">Raasta dhoondh rahe hain</p>}
+
+      {trip && phase !== 'idle' && phase !== 'loading' && now && (
+        <section className="ride" aria-label="Safar">
+          <div className="now">
+            <div className="where">
+              {phase === 'end' ? (
+                <><h2>{trip.end}</h2><p>{trip.name} se {n(trip.km)} km. {trip.endNote}.</p></>
+              ) : phase === 'flying' ? (
+                <><h2>{trip.name}</h2><p>{trip.end} tak {n(trip.km)} km ka safar</p></>
+              ) : (
+                <><h2 key={now.river}>{now.river}</h2>
+                  <p>{now.passed ? <b>{now.passed.name}</b> : <span>{trip.name} se {n(km)} km</span>}{now.next && <span className="next">Aage: {now.next.name}, {n(now.next.km - km)} km</span>}</p></>
+              )}
+            </div>
+            <div className="buttons">
+              {!following && phase === 'riding' && <button className="solid" onClick={rejoin}>Boond ke paas</button>}
+              {trip.why && <button className="line" onClick={() => { ride.current?.pause(); setPlaying(false); setSheet('why'); }}>{trip.why.sea} kyun nahi?</button>}
+              <button className="round" onClick={openShare} aria-label="Share card banao" title="Share card"><Icon name="share" /></button>
+            </div>
+          </div>
+          <div className="deck">
+            <button className="play" onClick={toggle} disabled={phase === 'flying'} aria-label={playing ? 'Roko' : phase === 'end' ? 'Phir se chalao' : 'Chalao'}><Icon name={playing ? 'pause' : phase === 'end' ? 'again' : 'play'} /></button>
+            <RiverRuler ref={ruler} trip={trip} onSeek={seek} disabled={phase === 'flying'} />
+            <button className="pace" onClick={cycle} aria-label={`Raftaar ${speed} guna`}>{speed}x</button>
+          </div>
+        </section>
+      )}
+
+      {sheet === 'why' && trip?.why && <WhySheet trip={trip} onClose={() => setSheet(null)} />}
+      {sheet === 'share' && trip && <ShareSheet trip={trip} map={map} onClose={() => { setSheet(null); if (phase === 'riding') rejoin(); }} />}
+    </main>
+  );
+}
