@@ -5,6 +5,7 @@ import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource
 import { DIM, mapStyle } from '@/lib/mapStyle';
 import { Ride } from '@/lib/ride';
 import { decode } from '@/lib/polyline';
+import { from, the } from '@/lib/names';
 import type { LngLat, Town, Trip } from '@/lib/types';
 import Search from './Search';
 import RiverRuler, { type RulerHandle } from './RiverRuler';
@@ -17,9 +18,9 @@ setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url)
 type Phase = 'idle' | 'loading' | 'flying' | 'riding' | 'end';
 const INDIA: [LngLat, LngLat] = [[68, 7.4], [97.4, 36.2]];
 const STORIES: { label: string; name: string; at: LngLat }[] = [
-  { label: 'Godavari, poora Deccan paar', name: 'Trimbakeshwar', at: [73.532, 19.934] },
-  { label: 'Himalaya se Ganga ke saath', name: 'Rishikesh', at: [78.29, 30.1] },
-  { label: 'Leh se Sindhu', name: 'Leh', at: [77.58, 34.16] },
+  { label: 'Across the Deccan on the Godavari', name: 'Trimbakeshwar', at: [73.532, 19.934] },
+  { label: 'From the Himalayas with the Ganga', name: 'Rishikesh', at: [78.29, 30.1] },
+  { label: 'Down the Indus from Leh', name: 'Leh', at: [77.58, 34.16] },
 ];
 /** Space the opening title needs. On a wide screen it sits over the Arabian Sea; on a phone, below the map. */
 const room = () => innerWidth > 760 ? { top: 24, bottom: 12, left: Math.min(300, innerWidth * 0.26), right: 10 } : { top: 66, bottom: 230, left: 2, right: 2 };
@@ -68,7 +69,7 @@ export default function Safar() {
       t = body;
     } catch (e) {
       if (id !== job.current) return;
-      setMessage(e instanceof Error && e.message ? e.message : 'Raasta nahi mila. Internet dekh kar dobara koshish karo.');
+      setMessage(e instanceof Error && e.message ? e.message : 'Could not find the route. Check your internet and try again.');
       marker.current?.remove(); setPhase('idle'); setTrip(null);
       return;
     }
@@ -168,50 +169,50 @@ export default function Safar() {
 
   return (
     <main data-phase={phase}>
-      <div ref={box} className="map" role="region" aria-label="India ka 3D map. Kahin bhi tap karke boond girao." />
-      {failed && <p className="failed">Is device par 3D map nahi chal raha. Browser update karke ya doosre phone par kholo.</p>}
+      <div ref={box} className="map" role="region" aria-label="3D map of India. Tap anywhere to let a raindrop fall." />
+      {failed && <p className="failed">The 3D map does not work on this device. Update your browser or try another device.</p>}
       <div className="shade" aria-hidden="true" />
 
       <header>
-        <button className="brand" onClick={home} aria-label="Nadi Safar, shuru se">Nadi Safar</button>
+        <button className="brand" onClick={home} aria-label="Nadi Safar, back to the start">Nadi Safar</button>
         <Search towns={towns} onPick={t => void begin([t[2], t[3]], t[0])} />
-        <button className="round" onClick={anywhere} aria-label="Kahin bhi boond girao" title="Kahin bhi"><Icon name="dice" /></button>
+        <button className="round" onClick={anywhere} aria-label="Let a raindrop fall at a random place" title="Random place"><Icon name="dice" /></button>
       </header>
 
       {message && <p className="toast" role="alert">{message}</p>}
 
       {phase === 'idle' && (
         <section className="hello">
-          <h1>Ek boond kahan tak jaati hai?</h1>
-          <p>India mein kahin bhi tap karo. Boond ke saath nadi-nadi hote hue samudra tak chalo.</p>
+          <h1>Where does a raindrop go?</h1>
+          <p>Tap anywhere in India and follow a raindrop, river by river, to the sea.</p>
           <div className="stories">{STORIES.map(s => <button key={s.name} onClick={() => void begin(s.at, s.name)}><b>{s.name}</b>{s.label}</button>)}</div>
         </section>
       )}
-      {phase === 'loading' && <p className="wait" role="status">Raasta dhoondh rahe hain</p>}
+      {phase === 'loading' && <p className="wait" role="status">Finding the way</p>}
 
       {trip && phase !== 'idle' && phase !== 'loading' && now && (
-        <section className="ride" aria-label="Safar">
+        <section className="ride" aria-label="Journey">
           <div className="now">
             <div className="where">
               {phase === 'end' ? (
-                <><h2>{trip.end}</h2><p>{trip.name} se {n(trip.km)} km. {trip.endNote}.</p></>
+                <><h2>{trip.end}</h2><p>{n(trip.km)} km from {from(trip.name)}. {trip.endNote}.</p></>
               ) : phase === 'flying' ? (
-                <><h2>{trip.name}</h2><p>{trip.end} tak {n(trip.km)} km ka safar</p></>
+                <><h2>{trip.name}</h2><p>{n(trip.km)} km to {the(trip.end)}</p></>
               ) : (
                 <><h2 key={now.river}>{now.river}</h2>
-                  <p>{now.passed ? <b>{now.passed.name}</b> : <span>{trip.name} se {n(km)} km</span>}{now.next && <span className="next">Aage: {now.next.name}, {n(now.next.km - km)} km</span>}</p></>
+                  <p>{now.passed ? <b>{now.passed.name}</b> : <span>{n(km)} km from {from(trip.name)}</span>}{now.next && <span className="next">Next: {now.next.name}, {n(now.next.km - km)} km</span>}</p></>
               )}
             </div>
             <div className="buttons">
-              {!following && phase === 'riding' && <button className="solid" onClick={rejoin}>Boond ke paas</button>}
-              {trip.why && <button className="line" onClick={() => { ride.current?.pause(); setPlaying(false); setSheet('why'); }}>{trip.why.sea} kyun nahi?</button>}
-              <button className="round" onClick={openShare} aria-label="Share card banao" title="Share card"><Icon name="share" /></button>
+              {!following && phase === 'riding' && <button className="solid" onClick={rejoin}>Back to the drop</button>}
+              {trip.why && <button className="line" onClick={() => { ride.current?.pause(); setPlaying(false); setSheet('why'); }}>Why not the {trip.why.sea}?</button>}
+              <button className="round" onClick={openShare} aria-label="Make a share card" title="Share card"><Icon name="share" /></button>
             </div>
           </div>
           <div className="deck">
-            <button className="play" onClick={toggle} disabled={phase === 'flying'} aria-label={playing ? 'Roko' : phase === 'end' ? 'Phir se chalao' : 'Chalao'}><Icon name={playing ? 'pause' : phase === 'end' ? 'again' : 'play'} /></button>
+            <button className="play" onClick={toggle} disabled={phase === 'flying'} aria-label={playing ? 'Pause' : phase === 'end' ? 'Play again' : 'Play'}><Icon name={playing ? 'pause' : phase === 'end' ? 'again' : 'play'} /></button>
             <RiverRuler ref={ruler} trip={trip} onSeek={seek} disabled={phase === 'flying'} />
-            <button className="pace" onClick={cycle} aria-label={`Raftaar ${speed} guna`}>{speed}x</button>
+            <button className="pace" onClick={cycle} aria-label={`Speed ${speed}x`}>{speed}x</button>
           </div>
         </section>
       )}

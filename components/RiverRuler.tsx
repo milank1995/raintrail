@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import { from } from '@/lib/names';
 import type { Trip } from '@/lib/types';
 
 export interface RulerHandle { move: (km: number) => void }
@@ -56,7 +57,7 @@ export default function RiverRuler({ ref, trip, onSeek, disabled }: { ref: Ref<R
         {names.map(r => <text key={r.name + r.from} x={(x(r.from) + x(r.to)) / 2} y={H - 3} textAnchor="middle">{r.name}</text>)}
         <g ref={head} className="head"><circle r="15" className="halo" /><circle r="7.5" /></g>
       </svg>
-      <input ref={input} type="range" min={0} max={trip.km} step={trip.km / 1000} defaultValue={0} disabled={disabled} aria-label="Safar mein kahan ho" aria-valuetext={`${trip.name} se kitne kilometre`}
+      <input ref={input} type="range" min={0} max={trip.km} step={trip.km / 1000} defaultValue={0} disabled={disabled} aria-label="Your place on the journey" aria-valuetext={`Kilometres from ${from(trip.name)}`}
         onChange={e => onSeek(Number(e.target.value))} onPointerUp={e => e.currentTarget.blur()} />
     </div>
   );

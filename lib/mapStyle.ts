@@ -1,4 +1,5 @@
 import type { StyleSpecification, ExpressionSpecification } from 'maplibre-gl';
+import { ENGLISH } from './names';
 
 export const SATELLITE = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
 export const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
@@ -10,7 +11,7 @@ const STATES: [string, number, number][] = [
   ['Rajasthan', 26.6, 73.6], ['Gujarat', 22.7, 71.4], ['Maharashtra', 19.4, 76.1], ['Madhya Pradesh', 23.6, 78.3], ['Uttar Pradesh', 27.1, 80.4], ['Bihar', 25.8, 85.8],
   ['Jharkhand', 23.7, 85.6], ['West Bengal', 23.3, 87.6], ['Odisha', 20.6, 84.3], ['Chhattisgarh', 21.6, 82], ['Telangana', 17.9, 79.1], ['Andhra Pradesh', 15.4, 79],
   ['Karnataka', 14.7, 76.2], ['Goa', 15.35, 74.1], ['Kerala', 10.4, 76.5], ['Tamil Nadu', 11, 78.4], ['Punjab', 30.9, 75.4], ['Haryana', 29.2, 76.4], ['Himachal Pradesh', 32, 77.3],
-  ['Uttarakhand', 30, 79.2], ['Jammu aur Kashmir', 33.7, 74.9], ['Ladakh', 34.6, 77.6], ['Sikkim', 27.6, 88.45], ['Assam', 26.4, 92.9], ['Arunachal Pradesh', 28.2, 94.6],
+  ['Uttarakhand', 30, 79.2], ['Jammu and Kashmir', 33.7, 74.9], ['Ladakh', 34.6, 77.6], ['Sikkim', 27.6, 88.45], ['Assam', 26.4, 92.9], ['Arunachal Pradesh', 28.2, 94.6],
   ['Nagaland', 26.1, 94.5], ['Manipur', 24.7, 93.8], ['Mizoram', 23.2, 92.8], ['Tripura', 23.7, 91.7], ['Meghalaya', 25.5, 91.2],
 ];
 
@@ -27,11 +28,11 @@ export function mapStyle(origin: string): StyleSpecification {
     sources: {
       satellite: { type: 'raster', tiles: [SATELLITE], tileSize: 256, maxzoom: 14, attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX (Copernicus Sentinel data 2016), CC BY 4.0' },
       terrain: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 12, encoding: 'terrarium', attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>' },
-      rivers: { type: 'vector', tiles: [`${origin}/tiles/{z}/{x}/{y}.pbf`], minzoom: 3, maxzoom: 9, attribution: 'Nadiyan: India-WRIS' },
+      rivers: { type: 'vector', tiles: [`${origin}/tiles/{z}/{x}/{y}.pbf`], minzoom: 3, maxzoom: 9, attribution: 'Rivers: India-WRIS' },
       states: { type: 'geojson', data: `${origin}/states.json`, tolerance: 0.6 },
       outside: { type: 'geojson', data: `${origin}/outside.json`, tolerance: 0.6 },
       stateNames: { type: 'geojson', data: { type: 'FeatureCollection', features: STATES.map(([n, la, lo]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'Point', coordinates: [lo, la] } })) } },
-      towns: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Sheher: GeoNames' },
+      towns: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Towns: GeoNames' },
       trip: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2 },
     },
     terrain: { source: 'terrain', exaggeration: EXAGGERATION },
@@ -44,7 +45,7 @@ export function mapStyle(origin: string): StyleSpecification {
       { id: 'rivers', type: 'line', source: 'rivers', 'source-layer': 'rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#58b7d6', 60, '#8be4f7'], 'line-opacity': ['interpolate', ['linear'], ['get', 'r'], 0, 0.55, 40, 0.9], 'line-width': width } },
       { id: 'trip-edge', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#04222e', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 6, 12, 14] } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 7] } },
-      { id: 'river-names', type: 'symbol', source: 'rivers', 'source-layer': 'rivers', minzoom: 5, filter: ['has', 'n'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['get', 'n'], 'text-font': ['Mukta'], 'text-size': ['interpolate', ['linear'], ['get', 'r'], 10, 14, 55, 20], 'symbol-sort-key': ['-', 0, ['get', 'r']], 'text-max-angle': 20, 'text-pitch-alignment': 'viewport', 'text-padding': 8 }, paint: { 'text-color': '#d9f7ff', 'text-halo-color': '#06303f', 'text-halo-width': 1.6 } },
+      { id: 'river-names', type: 'symbol', source: 'rivers', 'source-layer': 'rivers', minzoom: 5, filter: ['has', 'n'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['coalesce', ['get', ['get', 'n'], ['literal', ENGLISH]], ['get', 'n']], 'text-font': ['Mukta'], 'text-size': ['interpolate', ['linear'], ['get', 'r'], 10, 14, 55, 20], 'symbol-sort-key': ['-', 0, ['get', 'r']], 'text-max-angle': 20, 'text-pitch-alignment': 'viewport', 'text-padding': 8 }, paint: { 'text-color': '#d9f7ff', 'text-halo-color': '#06303f', 'text-halo-width': 1.6 } },
       { id: 'town-names', type: 'symbol', source: 'towns', filter: ['>=', ['get', 'w'], ['interpolate', ['linear'], ['zoom'], 4, 6.3, 6, 5.5, 8, 4.9, 10, 4.2, 12, 3]], layout: { 'text-field': ['get', 'n'], 'text-font': ['Mukta Bold'], 'text-size': ['interpolate', ['linear'], ['get', 'w'], 3, 14, 6.5, 19], 'symbol-sort-key': ['-', 0, ['get', 'w']], 'text-padding': 6 }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#06303f', 'text-halo-width': 1.8 } },
       { id: 'state-names', type: 'symbol', source: 'stateNames', maxzoom: 7, layout: { 'text-field': ['get', 'n'], 'text-font': ['Mukta'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 14, 7, 20], 'text-letter-spacing': 0.06, 'text-padding': 4 }, paint: { 'text-color': '#fff6d8', 'text-opacity': 0.9, 'text-halo-color': '#06303f', 'text-halo-width': 1.4 } },
     ],

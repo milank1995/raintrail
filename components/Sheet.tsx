@@ -8,7 +8,7 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
   useEffect(() => { const el = d.current; if (el && !el.open) el.showModal(); }, []);
   return (
     <dialog ref={d} className="sheet" aria-label={title} onClose={onClose} onClick={e => { if (e.target === d.current) d.current?.close(); }}>
-      <div className="inner"><button className="round shut" onClick={() => d.current?.close()} aria-label="Band karo"><Icon name="close" /></button><h2>{title}</h2>{children}</div>
+      <div className="inner"><button className="round shut" onClick={() => d.current?.close()} aria-label="Close"><Icon name="close" /></button><h2>{title}</h2>{children}</div>
     </dialog>
   );
 }

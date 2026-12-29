@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { LngLatBounds, type Map as MapLibre } from 'maplibre-gl';
 import { decode } from '@/lib/polyline';
+import { town } from '@/lib/names';
 import type { Trip } from '@/lib/types';
 import Sheet from './Sheet';
 
@@ -29,12 +30,13 @@ function snapshot(map: MapLibre, trip: Trip): Promise<{ image: HTMLCanvasElement
 }
 
 export default function ShareSheet({ trip, map, onClose }: { trip: Trip; map: RefObject<MapLibre | null>; onClose: () => void }) {
-  const [name, setName] = useState(trip.name.replace(/ ke paas$/, ''));
+  const [name, setName] = useState(town(trip.name));
   const [shot, setShot] = useState<Awaited<ReturnType<typeof snapshot>> | null>(null);
   const [src, setSrc] = useState('');
   const [note, setNote] = useState('');
   const card = useRef<HTMLCanvasElement | null>(null);
-  const text = `${name} ki baarish kahan jaati hai? ${trip.rivers.map(r => r.name).join(' → ')} → ${trip.end}. ${Math.round(trip.km).toLocaleString('en-IN')} km ka safar!`;
+  const title = name.trim() ? `A raindrop from ${name.trim()}` : 'My raindrop';
+  const text = `${name.trim() ? `Where does the rain in ${name.trim()} go?` : 'Where does my raindrop go?'} ${trip.rivers.map(r => r.name).join(' → ')} → ${trip.end}. ${Math.round(trip.km).toLocaleString('en-IN')} km in all!`;
 
   useEffect(() => { let on = true; if (map.current) void snapshot(map.current, trip).then(s => { if (on) setShot(s); }); return () => { on = false; }; }, [map, trip]);
   useEffect(() => {
@@ -53,7 +55,7 @@ export default function ShareSheet({ trip, map, onClose }: { trip: Trip; map: Re
       const dot = (p: [number, number], fill: string) => { g.beginPath(); g.arc((p[0] - sx) * k, (p[1] - sy) * k, 17, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 6; g.strokeStyle = '#fff'; g.stroke(); };
       g.save(); g.beginPath(); g.rect(0, 0, W, M); g.clip(); dot(to, '#1593b8'); dot(from, '#e23a3a'); g.restore();
       const fit = (s: string, font: (z: number) => string, z: number) => { do { g.font = font(z); z -= 2; } while (g.measureText(s).width > 960 && z > 28); };
-      g.fillStyle = '#fff'; fit(`${name || 'Meri'} ki boond`, z => `${z}px "Rozha One"`, 88); g.fillText(`${name || 'Meri'} ki boond`, 60, 925);
+      g.fillStyle = '#fff'; fit(title, z => `${z}px "Rozha One"`, 88); g.fillText(title, 60, 925);
       const r = trip.rivers.map(q => q.name), list = r.length > 6 ? [...r.slice(0, 3), '…', ...r.slice(-2)] : r;
       g.font = '400 38px Mukta'; g.fillStyle = '#c9f3fb';
       let line = '', y = 990;
@@ -64,23 +66,23 @@ export default function ShareSheet({ trip, map, onClose }: { trip: Trip; map: Re
       setSrc(c.toDataURL('image/jpeg', 0.92));
     });
     return () => { on = false; };
-  }, [shot, name, trip]);
+  }, [shot, title, trip]);
 
   const send = () => card.current?.toBlob(async blob => {
     if (!blob) return;
     const file = new File([blob], 'nadi-safar.jpg', { type: 'image/jpeg' });
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text, url: location.href }); } catch { /* closed by the user */ } return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    setNote('Image download ho gayi.');
+    setNote('Image downloaded.');
   }, 'image/jpeg', 0.92);
-  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${location.href}`); setNote('Link aur text copy ho gaya.'); } catch { setNote('Copy nahi hua. Browser ki permission dekho.'); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(`${text} ${location.href}`); setNote('Link and text copied.'); } catch { setNote("Could not copy. Check your browser's permissions."); } };
 
   return (
-    <Sheet title="Apni boond ka card" onClose={onClose}>
-      <label>Gaon ya jagah ka naam<input value={name} maxLength={28} onChange={e => setName(e.target.value)} /></label>
+    <Sheet title="Make your raindrop card" onClose={onClose}>
+      <label>Name of your town or village<input value={name} maxLength={28} onChange={e => setName(e.target.value)} /></label>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} alt={`${name} ki boond ka share card`} /> : <div className="making" role="status">Card ban raha hai</div>}
-      <div className="row"><button className="solid" onClick={send} disabled={!src}>Share ya save karo</button><button className="line dark" onClick={copy}>Link copy karo</button></div>
+      {src ? <img src={src} alt={`Share card: ${title}`} /> : <div className="making" role="status">Making your card</div>}
+      <div className="row"><button className="solid" onClick={send} disabled={!src}>Share or save</button><button className="line dark" onClick={copy}>Copy link</button></div>
       <p className="fine" role="status">{note}</p>
     </Sheet>
   );

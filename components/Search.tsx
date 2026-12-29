@@ -23,8 +23,8 @@ export default function Search({ towns, onPick }: { towns: Town[]; onPick: (t: T
   return (
     <div className="search">
       <Icon name="search" />
-      <input type="text" role="combobox" aria-label="Sheher ya kasba khojo" aria-expanded={show} aria-controls={id} aria-autocomplete="list" aria-activedescendant={show && found[at] ? `${id}-${at}` : undefined}
-        placeholder="Apna sheher likho" autoComplete="off" value={text}
+      <input type="text" role="combobox" aria-label="Search for a town or city" aria-expanded={show} aria-controls={id} aria-autocomplete="list" aria-activedescendant={show && found[at] ? `${id}-${at}` : undefined}
+        placeholder="Search your town" autoComplete="off" value={text}
         onChange={e => { setText(e.target.value); setOpen(true); setAt(0); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setAt(v => Math.min(found.length - 1, v + 1)); }
@@ -35,7 +35,7 @@ export default function Search({ towns, onPick }: { towns: Town[]; onPick: (t: T
       {show && (
         <ul id={id} role="listbox">
           {found.map((t, i) => <li key={`${t[0]}${t[2]}`} id={`${id}-${i}`} role="option" aria-selected={i === at} onPointerDown={e => { e.preventDefault(); pick(t); }}>{t[0]}</li>)}
-          {!found.length && <li className="none">Ye naam list mein nahi hai. Map par tap karke dekho.</li>}
+          {!found.length && <li className="none">That name is not on our list. Try tapping the map.</li>}
         </ul>
       )}
     </div>

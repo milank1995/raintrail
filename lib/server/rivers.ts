@@ -1,6 +1,7 @@
 import 'server-only';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ANDAMAN, ARABIAN, BENGAL, DESERT, RANN, SMALL, UNKNOWN, The, english, near, the } from '../names';
 import { encode } from '../polyline';
 import type { LngLat, Trip, TripEvent, RiverPart, Why } from '../types';
 
@@ -25,14 +26,13 @@ const COUNTRY: Record<string, string> = {
   manipur: 'Myanmar', kaladan: 'Myanmar', chindwin: 'Myanmar',
 };
 const DAMS: [string, number, number][] = [
-  ['Farakka barrage', 24.8, 87.93], ['Tehri dam', 30.38, 78.48], ['Bhakra dam', 31.41, 76.43], ['Hirakud dam', 21.52, 83.87],
-  ['Sardar Sarovar dam', 21.83, 73.75], ['Indira Sagar dam', 22.28, 76.47], ['Srisailam dam', 16.09, 78.9],
-  ['Nagarjuna Sagar dam', 16.57, 79.31], ['Mettur dam', 11.8, 77.8], ['KRS dam', 12.42, 76.57], ['Jayakwadi dam', 19.49, 75.37],
-  ['Ujjani dam', 18.07, 75.12], ['Gandhi Sagar dam', 24.7, 75.55], ['Tungabhadra dam', 15.27, 76.33], ['Ukai dam', 21.25, 73.59],
+  ['Farakka Barrage', 24.8, 87.93], ['Tehri Dam', 30.38, 78.48], ['Bhakra Dam', 31.41, 76.43], ['Hirakud Dam', 21.52, 83.87],
+  ['Sardar Sarovar Dam', 21.83, 73.75], ['Indira Sagar Dam', 22.28, 76.47], ['Srisailam Dam', 16.09, 78.9],
+  ['Nagarjuna Sagar Dam', 16.57, 79.31], ['Mettur Dam', 11.8, 77.8], ['KRS Dam', 12.42, 76.57], ['Jayakwadi Dam', 19.49, 75.37],
+  ['Ujjani Dam', 18.07, 75.12], ['Gandhi Sagar Dam', 24.7, 75.55], ['Tungabhadra Dam', 15.27, 76.33], ['Ukai Dam', 21.25, 73.59],
 ];
 const FAR: [string, number, number][] = [['Rajshahi, Bangladesh', 24.36, 88.6], ['Chandpur, Bangladesh', 23.23, 90.65], ['Sukkur, Pakistan', 27.7, 68.86], ['Hyderabad, Sindh', 25.38, 68.3]];
 const GHAT = [[21, 73.9], [20, 73.6], [19.4, 73.7], [18.75, 73.45], [17.9, 73.7], [17, 73.85], [16.4, 73.95], [15.3, 74.35], [14.5, 74.8], [13.2, 75.25], [12.4, 75.7], [11.4, 76.5], [10.3, 77], [9.6, 77.25], [8.7, 77.35]];
-const SMALL = 'Chhoti dhaara';
 const BIG = 5.5; // log10 of the population, so about 3 lakh people
 
 let cached: Net | null = null;
@@ -52,7 +52,7 @@ function net(): Net {
     name.fill(meta.name[i + 1], at, i + 2 < meta.name.length ? at + meta.name[i + 2] : n);
   }
   cached = {
-    lng, lat, next, name, rank: file('rank.bin'), names: meta.names, term: meta.term,
+    lng, lat, next, name, rank: file('rank.bin'), names: meta.names.map(english), term: meta.term,
     abroad: JSON.parse(file('abroad.json').toString()), height: file('height.bin'), mask: file('mask.bin'),
     towns: JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public', 'towns.json')).toString()),
   };
@@ -86,7 +86,7 @@ function placeName(net: Net, p: LngLat): string {
     const d = distance(p, [t[2], t[3]]) - (t[1] > 5 ? 3 : 0);
     if (d < best) { best = d; name = t[0]; }
   }
-  return best < 5 ? name : best < 120 ? `${name} ke paas` : 'Is jagah';
+  return best < 5 ? name : best < 120 ? near(name) : UNKNOWN;
 }
 
 function why(net: Net, trip: { start: LngLat; end: string; rivers: RiverPart[] }): Why | null {
@@ -98,8 +98,8 @@ function why(net: Net, trip: { start: LngLat; end: string; rivers: RiverPart[] }
     if (d < best && water(x, y) && water(x + 0.2, y) && water(x - 0.2, y) && water(x, y + 0.2) && water(x, y - 0.2)) { best = d; sea = [x, y]; }
   }
   if (!sea) return null;
-  const seaName = sea[0] < 77.55 ? 'Arab Sagar' : 'Bangal ki Khadi';
-  const other = seaName === 'Arab Sagar' ? 'Bangal ki Khadi' : 'Arab Sagar';
+  const seaName = sea[0] < 77.55 ? ARABIAN : BENGAL;
+  const other = seaName === ARABIAN ? BENGAL : ARABIAN;
   if (trip.end !== other || !trip.rivers.length) return null;
   const mix = (a: LngLat, b: LngLat, t: number): LngLat => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   let t = 0;
@@ -132,7 +132,7 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
   const name = given || placeName(w, p), pts: LngLat[] = [p];
   const parts: { n: string; i: number }[] = [];
   const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: pts.length }); };
-  let end = '', endNote = 'Safar poora', country = '';
+  let end = '', endNote = 'Journey complete', country = '';
   for (;;) {
     enter(w.names[w.name[u]]);
     pts.push([w.lng[u], w.lat[u]]);
@@ -144,19 +144,19 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
       country = COUNTRY[key] ?? '';
       for (;;) {
         const r = w.abroad[key];
-        enter(r.n);
+        enter(english(r.n));
         for (let j = i; j < r.p.length; j++) pts.push(r.p[j]);
         const parent = w.abroad[r.to];
-        if (!parent) { end = r.to; break; }
+        if (!parent) { end = english(r.to); break; }
         const e = r.p[r.p.length - 1];
         let b = 1e9;
         parent.p.forEach((q, j) => { const d = distance(e, q); if (d < b) { b = d; i = j; } });
         key = r.to;
       }
-    } else if (t === 'A') end = 'Arab Sagar';
-    else if (t === 'B') { const q = pts[pts.length - 1]; end = q[0] > 92 && q[1] < 15 ? 'Andaman Sagar' : 'Bangal ki Khadi'; }
-    else if (t === 'R') { end = 'Kutch ka Rann'; endNote = 'Nadi namak ke registan mein kho gayi'; }
-    else { end = 'Registan ki ret'; endNote = 'Paani samudra tak nahi pahuncha'; }
+    } else if (t === 'A') end = ARABIAN;
+    else if (t === 'B') { const q = pts[pts.length - 1]; end = q[0] > 92 && q[1] < 15 ? ANDAMAN : BENGAL; }
+    else if (t === 'R') { end = RANN; endNote = 'The river fades away in the salt desert'; }
+    else { end = DESERT; endNote = 'The water never reaches the sea'; }
     break;
   }
 
@@ -175,14 +175,14 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
   while (!country && rivers.length > 1 && rivers.at(-1)!.to - rivers.at(-1)!.from < 45 && rivers.at(-2)!.to - rivers.at(-2)!.from > 150) rivers.pop();
   rivers = rivers.map((r, i) => ({ ...r, from: i ? r.from : 0, to: i + 1 < rivers.length ? rivers[i + 1].from : km }));
 
-  const events: TripEvent[] = [{ km: 0, name, note: 'Boond yahan giri', kind: 'start' }];
+  const events: TripEvent[] = [{ km: 0, name, note: 'The drop falls here', kind: 'start' }];
   rivers.forEach((r, i) => events.push(i
-    ? { km: r.from, name: `${rivers[i - 1].name} ab ${r.name} mein mili`, kind: 'join' }
-    : { km: at[1], name: r.name === SMALL ? 'Ek chhoti dhaara mein' : `${r.name} mein shaamil`, note: 'Sabse paas ki dhaara', kind: 'join' }));
+    ? { km: r.from, name: `${The(rivers[i - 1].name)} meets ${the(r.name)}`, kind: 'join' }
+    : { km: at[1], name: `Joins ${the(r.name)}`, note: 'The nearest stream', kind: 'join' }));
   if (country) {
     let j = pts.length - 1;
     while (j > 0 && !(maskAt(w, pts[j]) & 2)) j--;
-    if (j < pts.length - 2) events.push({ km: at[j], name: 'India ki seema ke paar', note: `${country} ki taraf`, kind: 'border' });
+    if (j < pts.length - 2) events.push({ km: at[j], name: 'Leaves India', note: `Into ${country}`, kind: 'border' });
   }
   // Towns close to the water, large ones first, spaced out along the way.
   const cell = new Map<string, number[]>();
@@ -212,6 +212,6 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
     const h = heightAt(w, pts[j]);
     profile.push(Math.round(i ? Math.min(h, profile[i - 1]) : h)); // a river never climbs
   }
-  if (end !== 'Registan ki ret') profile[240] = 0;
+  if (end !== DESERT) profile[240] = 0;
   return { name, end, endNote, km, path: encode(pts), profile, events, rivers, why: why(w, { start: p, end, rivers }) };
 }

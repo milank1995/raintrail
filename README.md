@@ -1,40 +1,44 @@
 # Nadi Safar
 
-India mein kahin bhi boond girao, aur 3D mein uske saath nadi-nadi hote hue samudra tak chalo.
+Tap anywhere in India and follow a raindrop in 3D, river by river, to the sea.
 
-## Chalao
+## Run it
 
-Node.js 20.9 ya naya chahiye.
+You need Node.js 20.9 or newer.
 
 ```bash
 npm install
 npm run dev        # http://localhost:3000
 ```
 
-Live jaisi speed dekhne ke liye `npm run build` aur phir `npm start`. `npm run dev` dheema hota hai.
+To see it at its real speed, use `npm run build` and then `npm start`. `npm run dev` is slower.
 
-## Kya kahan hai
+## Where things are
 
-| File | Kaam |
+| File | What it does |
 |---|---|
-| `lib/ride.ts` | 3D camera. Boond asli nadi par chalti hai, camera uski smooth copy par |
-| `lib/mapStyle.ts` | Satellite, terrain, nadiyan, naam aur rang |
-| `lib/server/rivers.ts` | Boond ka raasta, sheher, dams aur "kyun nahi gayi" |
+| `lib/ride.ts` | The 3D camera. The drop runs on the true river; the camera follows a smoothed copy |
+| `lib/mapStyle.ts` | Satellite, terrain, rivers, labels and colours |
+| `lib/names.ts` | English names for rivers and seas, and how they read in a sentence |
+| `lib/server/rivers.ts` | The drop's route, towns, dams and "why not the other sea?" |
 | `app/api/safar/route.ts` | `GET /api/safar?lat=18.52&lng=73.86&n=Pune` |
-| `components/` | Screen ke hisse. `RiverRuler` nadi ki dhalaan wali timeline hai |
-| `data/` | Nadiyon ka juda hua network (server par hi rehta hai) |
-| `public/tiles/` | Nadiyon ki map tiles. Dobara banane ke liye `npm run tiles` |
+| `components/` | The parts of the screen. `RiverRuler` is the timeline shaped like the river's fall |
+| `data/` | The connected river network (stays on the server) |
+| `public/tiles/` | Map tiles of the rivers. Run `npm run tiles` to rebuild them |
+| `public/outside.json` | Everything outside India, darkened on the opening map. Run `npm run outside` to rebuild it |
 
-## Data aur licence
+Some names in `data/` and in the tiles are in Hindi. They are translated when they are shown, by `lib/names.ts`.
 
-- Nadiyan: India-WRIS, `ramSeraph/indian_water_features` ke zariye. Wahan CC0 likha hai; launch se pehle India-WRIS ki sharten khud check karein. Kaunsi nadi kisme milti hai aur bahaav ki disha is project mein computer se nikali gayi hai.
-- Satellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0. Zyada traffic se pehle EOX ke public server ki limits check karein.
-- Oonchai: Terrain Tiles (Mapzen/Tilezen) on AWS.
-- India ke bahar ki nadiyan aur samudra tat: Natural Earth. Sheher: GeoNames, CC BY 4.0. Rajya ki seema: MapSVG, CC BY 4.0.
+## Data and licences
+
+- Rivers: India-WRIS, by way of `ramSeraph/indian_water_features`. It is marked CC0 there; check India-WRIS's own terms before launch. Which river joins which, and the direction of flow, were worked out by computer in this project.
+- Satellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0. Check the limits of EOX's public server before heavy traffic.
+- Elevation: Terrain Tiles (Mapzen/Tilezen) on AWS.
+- Rivers outside India and the coastline: Natural Earth. Towns: GeoNames, CC BY 4.0. State borders: MapSVG, CC BY 4.0.
 - Map engine: MapLibre GL JS. Fonts: Rozha One, Mukta (OFL).
 
 ## Launch
 
-GitHub par daal kar Vercel se jodo; koi API key nahi chahiye. `data/` folder API ke saath apne aap jaata hai (`next.config.ts`).
+Push it to GitHub and connect it to Vercel; no API key is needed. The `data/` folder ships with the API automatically (`next.config.ts`).
 
-Ye seekhne aur dekhne ke liye hai. Baadh, sinchai ya kisi sarkari faisle ke liye iska istemaal na karein.
+This is for learning and exploring. Do not use it for flood, irrigation or official decisions.
