@@ -22,6 +22,7 @@ To see it at its real speed, use `npm run build` and then `npm start`. `npm run 
 | `lib/names.ts` | English names for rivers and seas, and how they read in a sentence |
 | `lib/server/rivers.ts` | The drop's route, towns, dams and "why not the other sea?" |
 | `lib/server/downhill.mjs` | Finds the valley water takes to the nearest river, from terrain heights (needs internet) |
+| `lib/server/spurs.mjs` | Cuts out stretches where the route would run back over itself |
 | `data/bridges.json` | Valleys that replace straight joins in the river data. Run `npm run gaps` to rebuild it |
 | `app/api/safar/route.ts` | `GET /api/safar?lat=18.52&lng=73.86&n=Pune` |
 | `components/` | The parts of the screen. `RiverRuler` is the timeline shaped like the river's fall |

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ANDAMAN, ARABIAN, BENGAL, DESERT, RANN, SMALL, UNKNOWN, The, english, near, the } from '../names';
 import { encode } from '../polyline';
 import { downhill, lengthOf } from './downhill.mjs';
+import { cutSpurs } from './spurs.mjs';
 import type { LngLat, Trip, TripEvent, RiverPart, Why } from '../types';
 
 /*
@@ -164,27 +165,27 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
     } catch { sure = false; }
   }
 
-  const name = given || placeName(w, p), pts: LngLat[] = [p];
+  const name = given || placeName(w, p), raw: LngLat[] = [p];
   const parts: { n: string; i: number }[] = [];
-  const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: pts.length }); };
+  const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: raw.length }); };
   let end = '', endNote = 'Journey complete', country = '';
   if (lead.length && lengthOf([p, ...lead]) > 4) enter(SMALL);
-  pts.push(...lead);
+  raw.push(...lead);
   for (;;) {
     enter(w.names[w.name[u]]);
-    pts.push([w.lng[u], w.lat[u]]);
+    raw.push([w.lng[u], w.lat[u]]);
     const nx = w.next[u];
-    if (nx >= 0) { const valley = w.bridges.inside[u]; if (valley) pts.push(...valley.slice(1, -1)); u = nx; continue; }
+    if (nx >= 0) { const valley = w.bridges.inside[u]; if (valley) raw.push(...valley.slice(1, -1)); u = nx; continue; }
     const t = w.term[-1 - nx], border = w.bridges.border[u];
-    if (border) pts.push(...border.path.slice(1));
-    if (border && !border.to) end = seaAt(pts[pts.length - 1]);
+    if (border) raw.push(...border.path.slice(1));
+    if (border && !border.to) end = seaAt(raw[raw.length - 1]);
     else if (Array.isArray(t)) {
       let key = border?.to?.[0] ?? t[1], i = border?.to?.[1] ?? t[2];
       country = COUNTRY[key] ?? '';
       for (;;) {
         const r = w.abroad[key];
         enter(english(r.n));
-        for (let j = i; j < r.p.length; j++) pts.push(r.p[j]);
+        for (let j = i; j < r.p.length; j++) raw.push(r.p[j]);
         const parent = w.abroad[r.to];
         if (!parent) { end = english(r.to); break; }
         const e = r.p[r.p.length - 1];
@@ -193,11 +194,15 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
         key = r.to;
       }
     } else if (t === 'A') end = ARABIAN;
-    else if (t === 'B') { const q = pts[pts.length - 1]; end = q[0] > 92 && q[1] < 15 ? ANDAMAN : BENGAL; }
+    else if (t === 'B') { const q = raw[raw.length - 1]; end = q[0] > 92 && q[1] < 15 ? ANDAMAN : BENGAL; }
     else if (t === 'R') { end = RANN; endNote = 'The river fades away in the salt desert'; }
     else { end = DESERT; endNote = 'The water never reaches the sea'; }
     break;
   }
+
+  // where two pieces of data meet, the line may run past and come back over itself
+  const { pts, moved } = cutSpurs(raw);
+  for (const q of parts) q.i = moved(q.i);
 
   const at = new Float64Array(pts.length);
   for (let i = 1; i < pts.length; i++) at[i] = at[i - 1] + distance(pts[i - 1], pts[i]);
