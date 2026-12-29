@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ANDAMAN, ARABIAN, BENGAL, DESERT, RANN, SMALL, UNKNOWN, The, english, near, the } from '../names';
 import { encode } from '../polyline';
+import { downhill, lengthOf } from './downhill.mjs';
 import type { LngLat, Trip, TripEvent, RiverPart, Why } from '../types';
 
 /*
@@ -17,8 +18,10 @@ interface Abroad { n: string; to: string; p: LngLat[] }
 interface Net {
   lng: Float64Array; lat: Float64Array; next: Int32Array; name: Uint16Array; rank: Buffer;
   names: string[]; term: Terminal[]; abroad: Record<string, Abroad>; height: Buffer; mask: Buffer;
-  towns: [string, number, number, number][];
+  towns: [string, number, number, number][]; bridges: Bridges;
 }
+/** Valleys that replace straight joins; made by scripts/fix-gaps.mjs. */
+interface Bridges { inside: Record<number, LngLat[]>; border: Record<number, { path: LngLat[]; to: [string, number] | null }>; abroad?: Record<string, Abroad> }
 
 const COUNTRY: Record<string, string> = {
   ganga: 'Bangladesh', brahmaputra: 'Bangladesh', tista: 'Bangladesh', barak: 'Bangladesh',
@@ -51,9 +54,12 @@ function net(): Net {
     at += meta.name[i];
     name.fill(meta.name[i + 1], at, i + 2 < meta.name.length ? at + meta.name[i + 2] : n);
   }
+  const made = path.join(process.cwd(), 'data', 'bridges.json');
+  const bridges: Bridges = fs.existsSync(made) ? JSON.parse(fs.readFileSync(made).toString()) : { inside: {}, border: {} };
   cached = {
+    bridges,
     lng, lat, next, name, rank: file('rank.bin'), names: meta.names.map(english), term: meta.term,
-    abroad: JSON.parse(file('abroad.json').toString()), height: file('height.bin'), mask: file('mask.bin'),
+    abroad: bridges.abroad ?? JSON.parse(file('abroad.json').toString()), height: file('height.bin'), mask: file('mask.bin'),
     towns: JSON.parse(fs.readFileSync(path.join(process.cwd(), 'public', 'towns.json')).toString()),
   };
   return cached;
@@ -115,32 +121,60 @@ function why(net: Net, trip: { start: LngLat; end: string; rivers: RiverPart[] }
 
 export function inIndia(p: LngLat): boolean { return (maskAt(net(), p) & 2) === 2; }
 
-export function findTrip(p: LngLat, given?: string): Trip | null {
+/** The rivers of the network around a place, as pieces that water can join. */
+function* pieces(w: Net, p: LngLat, km: number) {
+  const dy = km / 111.2, dx = dy / Math.cos(p[1] * RAD);
+  for (let i = 0; i < w.lng.length; i++) {
+    if (Math.abs(w.lat[i] - p[1]) > dy || Math.abs(w.lng[i] - p[0]) > dx) continue;
+    const j = w.next[i], a: LngLat = [w.lng[i], w.lat[i]];
+    yield { id: i, a, b: j >= 0 && !w.bridges.inside[i] ? ([w.lng[j], w.lat[j]] as LngLat) : a };
+  }
+}
+
+/** The sea at a place on the coast. */
+const seaAt = (q: LngLat) => q[0] < 77.55 ? ARABIAN : q[0] > 92 && q[1] < 15 ? ANDAMAN : BENGAL;
+
+/** `sure` is false when terrain could not be read and a straight line was used instead. */
+export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip; sure: boolean } | null> {
   const w = net(), cos = Math.cos(p[1] * RAD);
-  let u = -1, best = 40;
+  let u = -1, best = 60, direct = 60;
   for (let i = 0; i < w.lng.length; i++) {
     const dy = w.lat[i] - p[1];
-    if (dy > 0.36 || dy < -0.36) continue;
+    if (dy > 0.54 || dy < -0.54) continue;
     const dx = (w.lng[i] - p[0]) * cos;
-    if (dx > 0.36 || dx < -0.36) continue;
+    if (dx > 0.54 || dx < -0.54) continue;
     let d = Math.sqrt(dx * dx + dy * dy) * 111.2;
+    const real = d;
     if (d < 3.2 && w.rank[i] >= 42) d -= 2.3; // a large river a little further away is the better answer
-    if (d < best) { best = d; u = i; }
+    if (d < best) { best = d; direct = real; u = i; }
   }
   if (u < 0) return null;
+
+  // Not beside a river: let the terrain decide which valley, and so which river, the water takes.
+  let lead: LngLat[] = [], sure = true;
+  if (direct > 2 && !(w.rank[u] >= 42 && direct < 3.2)) {
+    try {
+      const reach = Math.max(6, direct * 2.2), way = await downhill(p, pieces(w, p, reach * 1.1), reach);
+      if (way && lengthOf(way.path) < direct * 9 + 12) { lead = way.path.slice(1); u = way.id; }
+    } catch { sure = false; }
+  }
 
   const name = given || placeName(w, p), pts: LngLat[] = [p];
   const parts: { n: string; i: number }[] = [];
   const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: pts.length }); };
   let end = '', endNote = 'Journey complete', country = '';
+  if (lead.length && lengthOf([p, ...lead]) > 4) enter(SMALL);
+  pts.push(...lead);
   for (;;) {
     enter(w.names[w.name[u]]);
     pts.push([w.lng[u], w.lat[u]]);
     const nx = w.next[u];
-    if (nx >= 0) { u = nx; continue; }
-    const t = w.term[-1 - nx];
-    if (Array.isArray(t)) {
-      let key = t[1], i = t[2];
+    if (nx >= 0) { const valley = w.bridges.inside[u]; if (valley) pts.push(...valley.slice(1, -1)); u = nx; continue; }
+    const t = w.term[-1 - nx], border = w.bridges.border[u];
+    if (border) pts.push(...border.path.slice(1));
+    if (border && !border.to) end = seaAt(pts[pts.length - 1]);
+    else if (Array.isArray(t)) {
+      let key = border?.to?.[0] ?? t[1], i = border?.to?.[1] ?? t[2];
       country = COUNTRY[key] ?? '';
       for (;;) {
         const r = w.abroad[key];
@@ -178,7 +212,7 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
   const events: TripEvent[] = [{ km: 0, name, note: 'The drop falls here', kind: 'start' }];
   rivers.forEach((r, i) => events.push(i
     ? { km: r.from, name: `${The(rivers[i - 1].name)} meets ${the(r.name)}`, kind: 'join' }
-    : { km: at[1], name: `Joins ${the(r.name)}`, note: 'The nearest stream', kind: 'join' }));
+    : { km: r.name === SMALL ? 0.01 : at[parts[0].i], name: `Joins ${the(r.name)}`, note: 'The nearest stream', kind: 'join' }));
   if (country) {
     let j = pts.length - 1;
     while (j > 0 && !(maskAt(w, pts[j]) & 2)) j--;
@@ -213,5 +247,5 @@ export function findTrip(p: LngLat, given?: string): Trip | null {
     profile.push(Math.round(i ? Math.min(h, profile[i - 1]) : h)); // a river never climbs
   }
   if (end !== DESERT) profile[240] = 0;
-  return { name, end, endNote, km, path: encode(pts), profile, events, rivers, why: why(w, { start: p, end, rivers }) };
+  return { sure, trip: { name, end, endNote, km, path: encode(pts), profile, events, rivers, why: why(w, { start: p, end, rivers }) } };
 }
