@@ -125,7 +125,13 @@ function why(net: Net, trip: { start: LngLat; end: string; rivers: RiverPart[] }
   };
 }
 
-export function inIndia(p: LngLat): boolean { return (maskAt(net(), p) & 2) === 2; }
+/** The outline is made of 3 km squares, so a listed town on the coast or border may fall one square outside it. */
+export function inIndia(p: LngLat): boolean {
+  const w = net();
+  if (maskAt(w, p) & 2) return true;
+  const beside = [-STEP, 0, STEP].some(x => [-STEP, 0, STEP].some(y => maskAt(w, [p[0] + x, p[1] + y]) & 2));
+  return beside && w.towns.some(t => distance(p, [t[2], t[3]]) < 1);
+}
 
 /** The rivers of the network around a place, as pieces that water can join. */
 function* pieces(w: Net, p: LngLat, km: number) {

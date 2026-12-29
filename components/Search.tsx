@@ -34,7 +34,8 @@ export default function Search({ towns, onPick }: { towns: Town[]; onPick: (t: T
         }} />
       {show && (
         <ul id={id} role="listbox">
-          {found.map((t, i) => <li key={`${t[0]}${t[2]}`} id={`${id}-${i}`} role="option" aria-selected={i === at} onPointerDown={e => { e.preventDefault(); pick(t); }}>{t[0]}</li>)}
+          {/* pick on click, not when the finger lands: the list would close and the same tap would fall on the map below */}
+          {found.map((t, i) => <li key={`${t[0]}${t[2]}`} id={`${id}-${i}`} role="option" aria-selected={i === at} onMouseDown={e => e.preventDefault()} onClick={() => pick(t)}>{t[0]}</li>)}
           {!found.length && <li className="none">That name is not on our list. Try tapping the map.</li>}
         </ul>
       )}
