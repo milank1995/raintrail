@@ -33,7 +33,7 @@ for (let c = 0; c < meta.chains.length; c += 2) {
   }
   o = end;
 }
-const MIN = { 3: 48, 4: 44, 5: 38, 6: 32, 7: 25, 8: 16, 9: 0 };
+const MIN = { 3: 40, 4: 34, 5: 30, 6: 28, 7: 25, 8: 16, 9: 0 };
 fs.rmSync('public/tiles', { recursive: true, force: true });
 let files = 0, bytes = 0, big = 0;
 for (let z = 3; z <= 9; z++) {

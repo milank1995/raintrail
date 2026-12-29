@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "tiles": "node scripts/build-tiles.mjs"
+    "tiles": "node scripts/build-tiles.mjs",
+    "outside": "node scripts/build-outside.mjs"
   },
   "license": "ISC",
   "dependencies": {

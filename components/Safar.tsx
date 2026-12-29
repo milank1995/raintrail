@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
-import { mapStyle } from '@/lib/mapStyle';
+import { DIM, mapStyle } from '@/lib/mapStyle';
 import { Ride } from '@/lib/ride';
 import { decode } from '@/lib/polyline';
 import type { LngLat, Town, Trip } from '@/lib/types';
@@ -21,8 +21,8 @@ const STORIES: { label: string; name: string; at: LngLat }[] = [
   { label: 'Himalaya se Ganga ke saath', name: 'Rishikesh', at: [78.29, 30.1] },
   { label: 'Leh se Sindhu', name: 'Leh', at: [77.58, 34.16] },
 ];
-/** Space the opening title needs beside the map, or below it on a phone. */
-const room = () => ({ top: 60, bottom: innerWidth > 760 ? 30 : 230, left: innerWidth > 760 ? 420 : 10, right: 10 });
+/** Space the opening title needs. On a wide screen it sits over the Arabian Sea; on a phone, below the map. */
+const room = () => innerWidth > 760 ? { top: 24, bottom: 12, left: Math.min(300, innerWidth * 0.26), right: 10 } : { top: 66, bottom: 230, left: 2, right: 2 };
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function Safar() {
@@ -125,6 +125,9 @@ export default function Safar() {
     document.addEventListener('visibilitychange', pauseHidden);
     return () => { document.removeEventListener('visibilitychange', pauseHidden); job.current++; ride.current?.stop(); m.remove(); map.current = null; };
   }, [begin]);
+
+  // other countries are dark only on the opening map; a ride may well go through them
+  useEffect(() => { const m = map.current; if (m?.getLayer('outside')) m.setPaintProperty('outside', 'fill-opacity', phase === 'idle' ? DIM : 0); }, [phase]);
 
   const toggle = useCallback(() => {
     const r = ride.current;
