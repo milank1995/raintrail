@@ -21,7 +21,7 @@ interface Net {
   towns: [string, number, number, number][]; bridges: Bridges;
 }
 /** Valleys that replace straight joins; made by scripts/fix-gaps.mjs. */
-interface Bridges { inside: Record<number, LngLat[]>; border: Record<number, { path: LngLat[]; to: [string, number] | null }>; abroad?: Record<string, Abroad> }
+interface Bridges { inside: Record<number, LngLat[]>; border: Record<number, { path: LngLat[]; to: [string, number] | null }>; abroad?: Record<string, Abroad>; links?: Record<number, { to: number; path: LngLat[] }> }
 
 const COUNTRY: Record<string, string> = {
   ganga: 'Bangladesh', brahmaputra: 'Bangladesh', tista: 'Bangladesh', barak: 'Bangladesh',
@@ -56,6 +56,11 @@ function net(): Net {
   }
   const made = path.join(process.cwd(), 'data', 'bridges.json');
   const bridges: Bridges = fs.existsSync(made) ? JSON.parse(fs.readFileSync(made).toString()) : { inside: {}, border: {} };
+  // rivers whose last stretch is missing from the data
+  for (const [i, l] of Object.entries(bridges.links ?? {})) {
+    next[+i] = l.to;
+    bridges.inside[+i] = l.path;
+  }
   cached = {
     bridges,
     lng, lat, next, name, rank: file('rank.bin'), names: meta.names.map(english), term: meta.term,

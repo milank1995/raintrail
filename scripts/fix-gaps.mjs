@@ -1,7 +1,7 @@
 // Replaces the straight joins in the river data with real valleys.
 // Run once: npm run gaps      Writes data/bridges.json, which the app then uses.
 import fs from 'node:fs';
-import { downhill, lengthOf } from '../lib/server/downhill.mjs';
+import { downhill, heights, lengthOf } from '../lib/server/downhill.mjs';
 
 const read = f => fs.readFileSync(new URL(`../data/${f}`, import.meta.url));
 const meta = JSON.parse(read('rivers.json')), abroad = JSON.parse(read('abroad.json')), gaps = JSON.parse(read('gaps.json')), bin = read('rivers.bin'), mask = read('mask.bin');
@@ -44,6 +44,43 @@ for (const [key, r] of Object.entries(abroad)) {
   if (joins[key]) p.push(...joins[key].slice(1));
   abroad[key] = out.abroad[key] = { ...r, p };
 }
+// 2. The lines outside India are drawn from a small-scale map and climb hillsides.
+//    In hilly country, lay them again along the valley floor.
+const floor = async (p, km) => { const h = await heights(p, km); return { p: h.low, relief: h.high - h.bottom }; };
+const relaid = [];
+for (const key of Object.keys(abroad)) {
+  const p = abroad[key].p, marks = [0];
+  for (let i = 1, d = 0; i < p.length; i++) { d += lengthOf([p[i - 1], p[i]]); if (d >= 12 || i === p.length - 1) { marks.push(i); d = 0; } }
+  const pieces2 = marks.slice(1).map((b, i) => p.slice(marks[i], b + 1));
+  const ends = marks.map(() => null);
+  relaid.push({ key, p, marks, pieces2, ends });
+}
+await run(relaid.flatMap(r => r.marks.map((m, i) => async () => {
+  // both ends of a river stay where they are, because other rivers are joined to them
+  const f = await floor(r.p[m], 2.5);
+  r.ends[i] = { p: i === 0 || i === r.marks.length - 1 || f.relief < 150 ? r.p[m] : f.p, hilly: f.relief >= 150 };
+  return true;
+})), 'valley floors');
+await run(relaid.flatMap(r => r.pieces2.map((old, i) => async () => {
+  const a = r.ends[i], b = r.ends[i + 1];
+  if (!a || !b || (!a.hilly && !b.hilly)) return false;
+  const len = lengthOf(old), w = await downhill(a.p, [{ id: 1, a: b.p, b: b.p }], Math.max(9, len * 1.3));
+  if (!w || lengthOf(w.path) > len * 2.2 + 5) return false;
+  r.pieces2[i] = [...round(w.path).slice(0, -1), b.p];
+  return true;
+})), 'relaid in valleys');
+for (const r of relaid) {
+  // remember where each old point ended up, for the rivers that hand over to it
+  const p = [], at = new Array(r.p.length);
+  r.pieces2.forEach((q, i) => {
+    const from = r.marks[i], to = r.marks[i + 1];
+    for (let j = from; j <= to; j++) at[j] = p.length + Math.round(((j - from) / (to - from || 1)) * (q.length - 1));
+    p.push(...(i === r.pieces2.length - 1 ? q : q.slice(0, -1)));
+  });
+  index[r.key] = index[r.key].map(j => Math.min(p.length - 1, at[j] ?? 0));
+  abroad[r.key] = out.abroad[r.key] = { ...abroad[r.key], p };
+}
+
 // every piece of those rivers, numbered so that a join can be found again
 const pieces = [], where = [];
 for (const [key, r] of Object.entries(abroad)) for (let i = 1; i < r.p.length; i++) { pieces.push({ id: where.length, a: r.p[i - 1], b: r.p[i] }); where.push([key, i]); }
@@ -65,5 +102,37 @@ for (let i = 0; i < n; i++) {
   });
 }
 await run(jobs, 'joins');
+
+// 3. Rivers that stop on dry land in the data although they really reach another river.
+//    Most of them belong to the Luni basin. Rivers that truly die in the desert
+//    (Ghaggar, Kantli, the streams around Jaisalmer) are left alone on purpose.
+const LOST = [ // river, lat and lng of its last point, how far to look in km
+  ['Jojri', 26.067, 72.662, 45], ['Mithri', 25.444, 73.045, 20], ['Raipur Luni', 26.172, 73.746, 15], ['Mithari', 26.198, 73.272, 20],
+  ['Sukhri', 26.177, 73.888, 15], ['Ver', 25.677, 72.184, 30], ['Luni Nala', 25.476, 72.331, 25], ['Amla Bala', 25.371, 72.997, 20],
+  ['Chitrani Ka Bala', 25.324, 72.585, 18], ['Mameji Ka Wala', 25.589, 72.471, 20], ['Sukri', 26.5, 73.341, 18], ['Golaani', 26.304, 72.903, 18],
+  ['Dhauli', 26.621, 73.576, 15], ['Banka Bala', 26.639, 73.781, 18], ['Umai', 22.807, 71.531, 8],
+];
+out.links = {};
+const rootOf = i => { while (next[i] >= 0) i = next[i]; return i; };
+let linked = 0;
+for (const [river, lat, lng, reach] of LOST) {
+  let end = -1;
+  for (let i = 0; i < n; i++) if (next[i] < 0 && meta.term[-1 - next[i]] === 'D' && Math.hypot(P[i][0] - lng, P[i][1] - lat) < 0.002) end = i;
+  if (end < 0) { console.log(`${river}: not found in the data`); continue; }
+  const dy = reach / 100, dx = dy / Math.cos(lat * Math.PI / 180), near = [];
+  for (let i = 0; i < n; i++) {
+    if (next[i] < 0 || Math.abs(P[i][1] - lat) > dy || Math.abs(P[i][0] - lng) > dx) continue;
+    if (meta.term[-1 - next[rootOf(i)]] !== 'D') near.push({ id: i, a: P[i], b: P[next[i]] }); // only rivers that go somewhere, so never in a circle
+  }
+  try {
+    const r = await downhill(P[end], near, reach);
+    if (!r) { console.log(`${river}: no way found, kept as it was`); continue; }
+    const to = next[r.id];
+    out.links[end] = { to, path: [...round(r.path), P[to]] };
+    next[end] = to; linked++;
+    console.log(`${river}: ${lengthOf(r.path).toFixed(1)} km on to the next river`);
+  } catch (e) { console.log(`${river}: ${e}`); }
+}
+console.log(`lost rivers: ${linked} of ${LOST.length} joined`);
 fs.writeFileSync(new URL('../data/bridges.json', import.meta.url), JSON.stringify(out));
 console.log('Saved data/bridges.json. Now run: npm run build');
