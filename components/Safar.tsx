@@ -83,7 +83,8 @@ export default function Safar() {
       if (now - seen > 160 || at === t.km) { seen = now; setKm(at); }
     }, () => { setPlaying(false); setPhase('end'); ride.current?.pause(); setFollowing(false); if (ride.current) ride.current.following = false; showAll(path, 3800); });
     ride.current = r;
-    (m.getSource('trip') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.drawn() } });
+    const coordinates = r.drawn();
+    for (const id of ['trip', 'wet']) (m.getSource(id) as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
     if (calm()) { r.following = false; setFollowing(false); showAll(path); setPhase('riding'); return; }
     const o = r.opening();
     m.flyTo({ ...o, duration: 4200, curve: 1.5, essential: true });
@@ -144,7 +145,7 @@ export default function Safar() {
   const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
   const home = () => {
     job.current++; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
-    (map.current?.getSource('trip') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+    for (const id of ['trip', 'wet']) (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
     map.current?.fitBounds(INDIA, { pitch: 0, bearing: 0, duration: calm() ? 0 : 2200, padding: room() });
   };
   const anywhere = () => { if (!towns.length) return; const t = towns[Math.floor(Math.random() * towns.length)]; void begin([t[2], t[3]], t[0]); };

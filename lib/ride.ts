@@ -1,6 +1,6 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { LngLat, Trip } from './types';
-import { EXAGGERATION, SATELLITE, TERRAIN } from './mapStyle';
+import { EXAGGERATION, SATELLITE, TERRAIN, wetUntil } from './mapStyle';
 
 const RAD = Math.PI / 180;
 const PITCH = 70, STEEP_PITCH = 48; // on the plains, and among high mountains
@@ -8,6 +8,7 @@ const STEEP_ZOOM = 9.6;     // never higher up than this among high mountains
 const FLAT = 300, STEEP = 1500; // metres between the lowest and highest ground nearby
 const NEARBY = 7;           // km around the drop that count as nearby
 const TURN = 60, RISE = 1;  // most the camera may turn (degrees) and zoom (levels) in a second
+const REPAINT = 200;        // ms between moves of the blue water; more often costs frames
 const LOW = 12, HIGH = 8.7; // zoom at the stops, and on the long stretches between them
 const SLOW = 3;             // km/s at LOW; doubles with each zoom level up
 const CLIMB = 0.45;         // zoom levels per second
@@ -50,11 +51,15 @@ export class Ride {
   following = true;
   private step: number;
   private line: [Float64Array, Float64Array];
+  private share: Float64Array; // of the drawn line's length at each sample, as the map measures it
   private track: [Float64Array, Float64Array];
   private heading: Float64Array;
   private level: Float64Array; // zoom at each sample
   private time: Float64Array;  // seconds needed to reach each sample
   private clock = 0;
+  private rate = 1;        // how fast the clock runs
+  private painted = 0;     // when the blue water was last moved
+  private stale = false;   // the water has yet to catch up with a drag
   private bearing: number;
   private ground: number | null = null;
   private zoom = LOW;
@@ -126,6 +131,13 @@ export class Ride {
     this.zoom = this.level[0];
     this.seconds = this.time[n];
     this.ratio = map.getPixelRatio();
+
+    // the map measures along the line in Web Mercator, where the north is stretched
+    const north = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * RAD) / 2)) / RAD, [lx, ly] = this.line;
+    this.share = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) this.share[i] = this.share[i - 1] + Math.hypot(lx[i] - lx[i - 1], north(ly[i]) - north(ly[i - 1]));
+    this.share = this.share.map(v => v / this.share[n]);
+    this.paint(); // all white until the drop moves
   }
 
   /** Seconds needed to reach each sample, from the height there. */
@@ -163,9 +175,20 @@ export class Ride {
   /** The view the opening flight should end on, so that the ride starts without a jump. */
   opening() { return { center: [this.track[0][0], this.track[1][0]] as LngLat, bearing: this.heading[0], pitch: PITCH, zoom: this.zoom }; }
 
-  seek(km: number) { this.position = clamp(km, 0, this.km); this.clock = this.sample(this.time, this.position); if (!this.frame) this.start(); }
-  play() { if (this.position >= this.km - 0.01) this.seek(0); this.playing = true; this.start(); }
-  pause() { this.playing = false; }
+  seek(km: number) {
+    this.position = clamp(km, 0, this.km); this.clock = this.sample(this.time, this.position); this.rest = 0;
+    if (performance.now() - this.painted >= REPAINT) this.paint(); else this.stale = true; // the loop paints it soon
+    if (!this.frame) this.start();
+  }
+  play() { if (this.position >= this.km - 0.01) { this.painted = 0; this.seek(0); } this.playing = true; this.start(); }
+  pause() { this.playing = false; this.paint(); }
+
+  /** Turn the route blue up to the drop, or to where it will be in so many seconds. */
+  private paint(ahead = 0) {
+    const km = ahead ? this.kmAt(this.clock + ahead * this.rate) : this.position;
+    this.painted = performance.now(); this.stale = false;
+    this.map.setPaintProperty('wet', 'line-gradient', wetUntil(km >= this.km - 0.001 ? 1 : this.sample(this.share, km)), { validate: false });
+  }
   follow() { this.following = true; this.ground = null; this.bearing = this.map.getBearing(); this.zoom = this.map.getZoom(); this.pitch = this.map.getPitch(); this.start(); }
 
   start() {
@@ -192,10 +215,12 @@ export class Ride {
       this.wait(raw);
       // lower than planned among mountains, so slower too: the ground passes at the same pace
       const plan = this.sample(this.level, this.position);
-      this.clock += dt * this.speed * this.flow * 2 ** (plan - this.height(plan));
+      this.rate = this.speed * this.flow * 2 ** (plan - this.height(plan));
+      this.clock += dt * this.rate;
       this.position = this.kmAt(this.clock);
       this.watch(raw);
     }
+    if ((this.playing || this.stale) && performance.now() - this.painted >= REPAINT) this.paint(this.playing ? 0.1 : 0);
     const p = this.point();
     this.drop(p);
     this.tick(this.position);

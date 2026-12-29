@@ -21,6 +21,14 @@ const width: ExpressionSpecification = ['interpolate', ['exponential', 1.35], ['
   8, ['interpolate', ['linear'], ['get', 'r'], 14, 0.4, 32, 1.1, 60, 4],
   12, ['interpolate', ['linear'], ['get', 'r'], 0, 0.8, 32, 3, 60, 9]];
 
+const WATER = '#1fa8dc', CLEAR = '#1fa8dc00';
+/** Blue water up to a share of the route's length: 0 is none of it, 1 all of it. */
+export function wetUntil(share: number): ExpressionSpecification {
+  const at = Math.max(0.000001, Math.min(0.999999, share));
+  // the round caps lie at the very ends, so there both sides get the same colour
+  return ['step', ['line-progress'], share <= 0 ? CLEAR : WATER, at, share >= 1 ? WATER : CLEAR];
+}
+
 export function mapStyle(origin: string): StyleSpecification {
   return {
     version: 8,
@@ -34,6 +42,7 @@ export function mapStyle(origin: string): StyleSpecification {
       stateNames: { type: 'geojson', data: { type: 'FeatureCollection', features: STATES.map(([n, la, lo]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'Point', coordinates: [lo, la] } })) } },
       towns: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Towns: GeoNames' },
       trip: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2 },
+      wet: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2, lineMetrics: true },
     },
     terrain: { source: 'terrain', exaggeration: EXAGGERATION },
     sky: { 'sky-color': '#4f9cc4', 'horizon-color': '#e6efe9', 'fog-color': '#bcd6d8', 'fog-ground-blend': 0.35, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.8, 'atmosphere-blend': 0 },
@@ -45,6 +54,7 @@ export function mapStyle(origin: string): StyleSpecification {
       { id: 'rivers', type: 'line', source: 'rivers', 'source-layer': 'rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#58b7d6', 60, '#8be4f7'], 'line-opacity': ['interpolate', ['linear'], ['get', 'r'], 0, 0.55, 40, 0.9], 'line-width': width } },
       { id: 'trip-edge', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#04222e', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 6, 12, 14] } },
       { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 7] } },
+      { id: 'wet', type: 'line', source: 'wet', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-gradient': wetUntil(0), 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 2, 12, 5] } },
       { id: 'river-names', type: 'symbol', source: 'rivers', 'source-layer': 'rivers', minzoom: 5, filter: ['has', 'n'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['coalesce', ['get', ['get', 'n'], ['literal', ENGLISH]], ['get', 'n']], 'text-font': ['Mukta'], 'text-size': ['interpolate', ['linear'], ['get', 'r'], 10, 14, 55, 20], 'symbol-sort-key': ['-', 0, ['get', 'r']], 'text-max-angle': 20, 'text-pitch-alignment': 'viewport', 'text-padding': 8 }, paint: { 'text-color': '#d9f7ff', 'text-halo-color': '#06303f', 'text-halo-width': 1.6 } },
       { id: 'town-names', type: 'symbol', source: 'towns', filter: ['>=', ['get', 'w'], ['interpolate', ['linear'], ['zoom'], 4, 6.3, 6, 5.5, 8, 4.9, 10, 4.2, 12, 3]], layout: { 'text-field': ['get', 'n'], 'text-font': ['Mukta Bold'], 'text-size': ['interpolate', ['linear'], ['get', 'w'], 3, 14, 6.5, 19], 'symbol-sort-key': ['-', 0, ['get', 'w']], 'text-padding': 6 }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#06303f', 'text-halo-width': 1.8 } },
       { id: 'state-names', type: 'symbol', source: 'stateNames', maxzoom: 7, layout: { 'text-field': ['get', 'n'], 'text-font': ['Mukta'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 14, 7, 20], 'text-letter-spacing': 0.06, 'text-padding': 4 }, paint: { 'text-color': '#fff6d8', 'text-opacity': 0.9, 'text-halo-color': '#06303f', 'text-halo-width': 1.4 } },
