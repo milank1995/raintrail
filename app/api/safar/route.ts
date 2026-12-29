@@ -3,6 +3,7 @@ import { findTrip, inIndia } from '@/lib/server/rivers';
 import type { LngLat } from '@/lib/types';
 
 export const runtime = 'nodejs';
+export const maxDuration = 30; // seconds; terrain may need two tries of 8 s each
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
@@ -13,5 +14,7 @@ export async function GET(req: NextRequest) {
   if (!inIndia(p)) return NextResponse.json({ error: 'That place is outside India. Pick somewhere inside India.' }, { status: 404 });
   const found = await findTrip(p, name);
   if (!found) return NextResponse.json({ error: 'No river found within 60 km. Try a little further away.' }, { status: 404 });
-  return NextResponse.json(found.trip, { headers: { 'Cache-Control': found.sure ? 'public, max-age=3600, s-maxage=2592000' : 'no-store' } });
+  // without terrain the start is only a straight line: say so, and let nobody keep it
+  if (!found.sure) return NextResponse.json({ ...found.trip, sure: false }, { headers: { 'Cache-Control': 'no-store' } });
+  return NextResponse.json(found.trip, { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=2592000' } });
 }

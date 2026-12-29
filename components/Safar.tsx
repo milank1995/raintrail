@@ -15,7 +15,9 @@ import { Icon } from './Icon';
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
-type Phase = 'idle' | 'loading' | 'flying' | 'riding' | 'end';
+/** valley: the terrain was missing, so asking again soon. lost: it is still missing. */
+type Phase = 'idle' | 'loading' | 'valley' | 'lost' | 'flying' | 'riding' | 'end';
+const RETRIES = 2, RETRY_AFTER = 2000;
 const INDIA: [LngLat, LngLat] = [[68, 7.4], [97.4, 36.2]];
 const STORIES: { label: string; name: string; at: LngLat }[] = [
   { label: 'Across the Deccan on the Godavari', name: 'Trimbakeshwar', at: [73.532, 19.934] },
@@ -33,6 +35,7 @@ export default function Safar() {
   const marker = useRef<Marker | null>(null);
   const ruler = useRef<RulerHandle>(null);
   const job = useRef(0);
+  const asked = useRef<{ at: LngLat; name?: string } | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [trip, setTrip] = useState<Trip | null>(null);
   const [km, setKm] = useState(0);
@@ -51,10 +54,15 @@ export default function Safar() {
     map.current?.fitBounds(b, { padding: { top: 90, bottom: wide ? 300 : 320, left: wide ? 70 : 34, right: wide ? 70 : 34 }, pitch: 28, bearing: 0, duration: calm() ? 0 : ms, maxZoom: 12 });
   }, []);
 
+  const clearRoute = useCallback(() => {
+    for (const id of ['trip', 'wet']) (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+  }, []);
+
   const begin = useCallback(async (at: LngLat, name?: string) => {
     const m = map.current;
     if (!m) return;
     const id = ++job.current;
+    asked.current = { at, name };
     ride.current?.stop(); ride.current = null;
     setSheet(null); setMessage(''); setPhase('loading'); setPlaying(false); setFollowing(true); setKm(0);
     marker.current?.setLngLat(at).addTo(m);
@@ -62,11 +70,19 @@ export default function Safar() {
     const q = new URLSearchParams({ lat: at[1].toFixed(4), lng: at[0].toFixed(4), ...(name ? { n: name } : {}) });
     let t: Trip;
     try {
-      const r = await fetch(`/api/safar?${q}`);
-      const body = await r.json();
-      if (id !== job.current) return;
-      if (!r.ok) throw new Error(body.error);
-      t = body;
+      for (let tries = 0; ; tries++) {
+        const r = await fetch(`/api/safar?${q}`);
+        const body = await r.json();
+        if (id !== job.current) return;
+        if (!r.ok) throw new Error(body.error);
+        if (body.sure !== false) { t = body; break; }
+        // the terrain could not be read, so this route is a guess: never show it
+        clearRoute(); setTrip(null);
+        if (tries === RETRIES) { setPhase('lost'); return; }
+        setPhase('valley');
+        await new Promise(ok => setTimeout(ok, RETRY_AFTER));
+        if (id !== job.current) return;
+      }
     } catch (e) {
       if (id !== job.current) return;
       setMessage(e instanceof Error && e.message ? e.message : 'Could not find the route. Check your internet and try again.');
@@ -95,7 +111,7 @@ export default function Safar() {
       if (id !== job.current || ride.current !== r) return;
       r.speed = 1; setSpeed(1); r.follow(); r.play(); setPlaying(true); setPhase('riding');
     });
-  }, [showAll]);
+  }, [showAll, clearRoute]);
 
   useEffect(() => {
     let m: MapLibre;
@@ -145,7 +161,7 @@ export default function Safar() {
   const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
   const home = () => {
     job.current++; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
-    for (const id of ['trip', 'wet']) (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+    clearRoute();
     map.current?.fitBounds(INDIA, { pitch: 0, bearing: 0, duration: calm() ? 0 : 2200, padding: room() });
   };
   const anywhere = () => { if (!towns.length) return; const t = towns[Math.floor(Math.random() * towns.length)]; void begin([t[2], t[3]], t[0]); };
@@ -190,8 +206,15 @@ export default function Safar() {
         </section>
       )}
       {phase === 'loading' && <p className="wait" role="status">Finding the way</p>}
+      {phase === 'valley' && <p className="wait" role="status">Finding the valley...</p>}
+      {phase === 'lost' && (
+        <div className="wait lost" role="alert">
+          <p>Could not load the terrain. Please try again.</p>
+          <button className="solid" onClick={() => { const a = asked.current; if (a) void begin(a.at, a.name); }}>Try again</button>
+        </div>
+      )}
 
-      {trip && phase !== 'idle' && phase !== 'loading' && now && (
+      {trip && phase !== 'idle' && phase !== 'loading' && phase !== 'valley' && phase !== 'lost' && now && (
         <section className="ride" aria-label="Journey">
           <div className="now">
             <div className="where">

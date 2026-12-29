@@ -34,6 +34,9 @@ header { position: absolute; inset: calc(16px + var(--safe-t)) 20px auto; displa
 
 .toast { position: absolute; top: calc(78px + var(--safe-t)); left: 50%; translate: -50%; width: max-content; max-width: calc(100vw - 32px); background: #fff; color: var(--ink); padding: 12px 18px; border-radius: 14px; font-weight: 600; }
 .wait { position: absolute; bottom: calc(60px + var(--safe-b)); left: clamp(20px, 4vw, 52px); font: 400 30px/1.1 'Rozha One', serif; }
+.lost p { margin: 0; }
+.lost { right: clamp(20px, 4vw, 52px); max-width: 480px; }
+.lost .solid { margin-top: 16px; font: 600 16px/1.45 Mukta, system-ui, sans-serif; }
 
 .hello { position: absolute; left: clamp(20px, 4vw, 52px); bottom: calc(clamp(26px, 5vh, 56px) + var(--safe-b)); max-width: 500px; }
 .hello h1 { font-size: clamp(40px, 5.6vw, 72px); }
