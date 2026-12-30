@@ -1,4 +1,5 @@
 import type { Map as MapLibre, StyleSpecification, ExpressionSpecification } from 'maplibre-gl';
+import type { Look } from './keep';
 import { ENGLISH } from './names';
 
 export const SATELLITE = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
@@ -52,6 +53,17 @@ export function showJourney(map: MapLibre, on: boolean) {
   map.setLayoutProperty('start', 'visibility', on ? 'visible' : 'none');
 }
 
+/** What the person chose to see. */
+export function setLook(map: MapLibre, look: Look) {
+  if (!map.getLayer('wet')) return;
+  const show = (id: string, on: boolean) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+  show('satellite', look.ground === 'satellite');
+  show('relief', look.ground === 'relief'); show('shadow', look.ground === 'relief');
+  show('town-names', look.towns);
+  show('rivers', look.rivers); show('river-names', look.rivers);
+  show('states', look.states); show('state-names', look.states);
+}
+
 export function mapStyle(origin: string): StyleSpecification {
   return {
     version: 8,
@@ -59,6 +71,8 @@ export function mapStyle(origin: string): StyleSpecification {
     sources: {
       satellite: { type: 'raster', tiles: [SATELLITE], tileSize: 256, maxzoom: 14, attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX (Copernicus Sentinel data 2016), CC BY 4.0' },
       terrain: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 12, encoding: 'terrarium', attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>' },
+      // the same tiles again: the map wants its own source for shading, apart from the 3D ground
+      heights: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 12, encoding: 'terrarium' },
       rivers: { type: 'vector', tiles: [`${origin}/tiles/{z}/{x}/{y}.pbf`], minzoom: 3, maxzoom: 9, attribution: 'Rivers: India-WRIS' },
       states: { type: 'geojson', data: `${origin}/states.json`, tolerance: 0.6 },
       outside: { type: 'geojson', data: `${origin}/outside.json`, tolerance: 0.6 },
@@ -73,6 +87,8 @@ export function mapStyle(origin: string): StyleSpecification {
     layers: [
       { id: 'base', type: 'background', paint: { 'background-color': '#0b2b35' } },
       { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 0, 'raster-saturation': -0.06, 'raster-contrast': 0.03, 'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 4, 0.78, 9, 1] } },
+      { id: 'relief', type: 'color-relief', source: 'heights', layout: { visibility: 'none' }, paint: { 'color-relief-color': ['interpolate', ['linear'], ['elevation'], -3000, '#0a2f47', -50, '#12506b', 0, '#1a5f78', 1, '#3f6b4a', 200, '#5b7d4c', 600, '#8a8a55', 1500, '#94704a', 3000, '#80695d', 4500, '#b9b4ae', 6000, '#f2f4f5'] } },
+      { id: 'shadow', type: 'hillshade', source: 'heights', layout: { visibility: 'none' }, paint: { 'hillshade-exaggeration': 0.45, 'hillshade-shadow-color': '#04222e', 'hillshade-highlight-color': '#fff7df', 'hillshade-accent-color': '#04222e' } },
       { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#042430', 'fill-antialias': false, 'fill-opacity': DIM, 'fill-opacity-transition': { duration: 1200, delay: 0 } } },
       { id: 'states', type: 'line', source: 'states', maxzoom: 8, paint: { 'line-color': '#ffffff', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.5, 7, 0.32, 8, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 8, 1.1] } },
       { id: 'rivers', type: 'line', source: 'rivers', 'source-layer': 'rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#58b7d6', 60, '#8be4f7'], 'line-opacity': RIVERS, 'line-width': width } },

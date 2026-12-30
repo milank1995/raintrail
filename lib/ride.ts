@@ -49,6 +49,8 @@ export class Ride {
   speed = 1;
   playing = false;
   following = true;
+  flat = false;            // seen from straight above
+  photo = true;            // the satellite picture is in use, so load it ahead
   private step: number;
   private line: [Float64Array, Float64Array];
   private share: Float64Array; // of the drawn line's length at each sample, as the map measures it
@@ -173,7 +175,7 @@ export class Ride {
     return (a + (s ? clamp((t - this.time[a]) / s, 0, 1) : 0)) * this.step;
   }
   /** The view the opening flight should end on, so that the ride starts without a jump. */
-  opening() { return { center: [this.track[0][0], this.track[1][0]] as LngLat, bearing: this.heading[0], pitch: PITCH, zoom: this.zoom }; }
+  opening() { return { center: [this.track[0][0], this.track[1][0]] as LngLat, bearing: this.heading[0], pitch: this.flat ? 0 : PITCH, zoom: this.zoom }; }
 
   seek(km: number) {
     this.position = clamp(km, 0, this.km); this.clock = this.sample(this.time, this.position); this.rest = 0;
@@ -238,7 +240,7 @@ export class Ride {
     this.measure();
     // two soft steps in a row, so the view tilts over about two seconds without a jolt at either end
     this.steep += (this.relief - this.steep) * soft(2.4);
-    const pitch = PITCH + (STEEP_PITCH - PITCH) * this.steep;
+    const pitch = this.flat ? 0 : PITCH + (STEEP_PITCH - PITCH) * this.steep;
     this.pitch += (pitch - this.pitch) * soft(2.4);
     this.bearing += most(turn(this.bearing, this.sample(this.heading, km)) * soft(1.5), TURN);
     const level = this.height(this.sample(this.level, km)), gap = Math.abs(level - this.zoom);
@@ -275,6 +277,7 @@ export class Ride {
     for (let s = 1; s <= 5 && this.pending < 8; s++) {
       const ahead = km + (pace * s) / 5, [lng, lat] = this.point(ahead), z = this.height(this.sample(this.level, ahead));
       for (const [url, zz] of [[SATELLITE, Math.round(z) + 1], [TERRAIN, Math.min(12, Math.floor(z))]] as const) {
+        if (url === SATELLITE && !this.photo) continue;
         const n = 2 ** zz, x = Math.floor(((lng + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan(lat * RAD) + 1 / Math.cos(lat * RAD)) / Math.PI) / 2) * n);
         const u = url.replace('{z}', `${zz}`).replace('{x}', `${x}`).replace('{y}', `${y}`);
         if (this.asked.has(u)) continue;

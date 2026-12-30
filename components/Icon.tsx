@@ -9,6 +9,14 @@ const PATHS = {
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3A4 4 0 0 0 13 5.3l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1" />,
   why: <><path d="M3 18.500 9 8l4 6 2.500-3.500L21 18.500Z" /></>,
   back: <><circle cx="12" cy="12" r="6.500" /><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3" /></>,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  locate: <><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="2" fill="currentColor" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" /></>,
+  layers: <path d="m12 3.500 8.500 4.700L12 13 3.500 8.200ZM4 12.500l8 4.500 8-4.500M4 16.500l8 4.500 8-4.500" />,
+  river: <path d="M9 3c-3 3.500 5 5 3 9s-6 5-3 9M15 3c-3 3.500 5 5 3 9s-6 5-3 9" />,
+  star: <path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900L3.500 9.700l5.900-.8Z" />,
+  info: <><circle cx="12" cy="12" r="8.500" /><path d="M12 11v5M12 8h.01" /></>,
+  next: <path d="m9 5 7 7-7 7" />,
+  prev: <path d="m15 5-7 7 7 7" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
 };
 export function Icon({ name }: { name: keyof typeof PATHS }) {

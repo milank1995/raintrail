@@ -19,6 +19,8 @@ To see it at its real speed, use `npm run build` and then `npm start`. `npm run 
 |---|---|
 | `lib/ride.ts` | The 3D camera. The drop runs on the true river; the camera follows a smoothed copy |
 | `lib/mapStyle.ts` | Satellite, terrain, rivers, labels and colours |
+| `lib/rivers.ts` | The famous rivers in the menu, each from near its source |
+| `lib/keep.ts` | Keeps journeys, stars and the map layers in this browser only |
 | `lib/names.ts` | English names for rivers and seas, and how they read in a sentence |
 | `lib/server/rivers.ts` | The drop's route, towns, dams and "why not the other sea?" |
 | `lib/server/downhill.mjs` | Finds the valley water takes to the nearest river, from terrain heights (needs internet) |
@@ -28,6 +30,8 @@ To see it at its real speed, use `npm run build` and then `npm start`. `npm run 
 | `data/traced.json` | The last stretches of the Ganga, Brahmaputra, Meghna, Indus and Irrawaddy, traced from Sentinel-2 cloudless 2016 by EOX, CC BY 4.0 |
 | `app/api/safar/route.ts` | `GET /api/safar?lat=18.52&lng=73.86&n=Pune` |
 | `components/` | The parts of the screen. `RiverRuler` is the timeline shaped like the river's fall |
+| `components/MapTools.tsx` | The buttons on the map: start where I am, map layers, and 2D or 3D |
+| `components/Menu.tsx` | The menu: famous rivers, my journeys, random place, tell a friend and about |
 | `data/` | The connected river network (stays on the server) |
 | `public/tiles/` | Map tiles of the rivers. Run `npm run tiles` to rebuild them |
 | `public/outside.json` | Everything outside India, darkened on the opening map. Run `npm run outside` to rebuild it |

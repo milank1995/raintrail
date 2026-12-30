@@ -2,16 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
-import { DIM, mapStyle, showJourney, wetUntil } from '@/lib/mapStyle';
+import { DIM, mapStyle, setLook, showJourney, wetUntil } from '@/lib/mapStyle';
 import { Ride } from '@/lib/ride';
 import { decode } from '@/lib/polyline';
 import { from, the } from '@/lib/names';
+import { addJourney, keepLook, look as keptLook, LOOK, type Look } from '@/lib/keep';
 import type { LngLat, Town, Trip } from '@/lib/types';
 import Search from './Search';
 import RiverRuler, { type RulerHandle } from './RiverRuler';
 import WhySheet from './WhySheet';
 import ShareSheet from './ShareSheet';
 import Mark from './Mark';
+import MapTools from './MapTools';
+import Menu from './Menu';
 import { Icon } from './Icon';
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
@@ -47,12 +50,17 @@ export default function Safar() {
   const [message, setMessage] = useState('');
   const [sheet, setSheet] = useState<'why' | 'share' | null>(null);
   const [failed, setFailed] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [look, setLookState] = useState<Look>(LOOK);
+  const [flat, setFlat] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const view = useRef({ flat: false, photo: true }); // the same, for code that runs outside React
 
   const showAll = useCallback((path: LngLat[], ms = 2600) => {
     const b = new LngLatBounds(path[0], path[0]);
     path.forEach(p => b.extend(p));
     const wide = innerWidth > 760;
-    map.current?.fitBounds(b, { padding: { top: 90, bottom: wide ? 300 : 320, left: wide ? 70 : 34, right: wide ? 70 : 34 }, pitch: 28, bearing: 0, duration: calm() ? 0 : ms, maxZoom: 12 });
+    map.current?.fitBounds(b, { padding: { top: 90, bottom: wide ? 300 : 320, left: wide ? 70 : 34, right: wide ? 70 : 34 }, pitch: view.current.flat ? 0 : 28, bearing: 0, duration: calm() ? 0 : ms, maxZoom: 12 });
   }, []);
 
   const clearRoute = useCallback(() => {
@@ -68,7 +76,7 @@ export default function Safar() {
     setSheet(null); setMessage(''); setPhase('loading'); setPlaying(false); setFollowing(true); setKm(0);
     marker.current?.setLngLat(at).addTo(m);
     marker.current?.getElement().setAttribute('data-fall', String(id));
-    const q = new URLSearchParams({ lat: at[1].toFixed(4), lng: at[0].toFixed(4), ...(name ? { n: name } : {}) });
+    const q = new URLSearchParams({ lat: `${+at[1].toFixed(4)}`, lng: `${+at[0].toFixed(4)}`, ...(name ? { n: name } : {}) });
     let t: Trip;
     try {
       for (let tries = 0; ; tries++) {
@@ -93,13 +101,14 @@ export default function Safar() {
     const path = decode(t.path);
     history.replaceState(null, '', `?${q}`);
     setTrip(t); setPhase('flying');
+    addJourney({ name: t.name, at, end: t.end, km: t.km });
     let seen = -1;
     const r = new Ride(m, t, path, p => marker.current?.setLngLat(p), at => {
       ruler.current?.move(at);
       const now = performance.now();
       if (now - seen > 160 || at === t.km) { seen = now; setKm(at); }
     }, () => { setPlaying(false); setPhase('end'); ride.current?.pause(); setFollowing(false); if (ride.current) ride.current.following = false; showAll(path, 3800); });
-    ride.current = r;
+    ride.current = r; Object.assign(r, view.current);
     const coordinates = r.drawn();
     for (const id of ['trip', 'wet']) (m.getSource(id) as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
     (m.getSource('start') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates[0] } });
@@ -132,6 +141,7 @@ export default function Safar() {
     const free = (e: { originalEvent?: unknown }) => { if (e.originalEvent && ride.current?.following) { ride.current.following = false; m.setCenterClampedToGround(true); setFollowing(false); } };
     m.on('dragstart', free); m.on('rotatestart', free); m.on('pitchstart', free); m.on('wheel', free); m.on('touchmove', e => { if (e.points.length > 1) free(e); });
     m.once('load', () => {
+      const mine = keptLook(); setLookState(mine); setLook(m, mine); view.current.photo = mine.ground === 'satellite';
       box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       if (process.env.NODE_ENV !== 'production' || location.hash === '#test') (window as unknown as Record<string, unknown>).nadi = { map: m, ride };
       void fetch('/towns.json').then(r => r.json()).then((list: Town[]) => {
@@ -158,6 +168,31 @@ export default function Safar() {
     if (whole && m.getLayer('wet')) m.setPaintProperty('wet', 'line-gradient', wetUntil(1));
     else ride.current?.repaint();
   }, [whole]);
+
+  const changeLook = (l: Look) => {
+    setLookState(l); keepLook(l); view.current.photo = l.ground === 'satellite';
+    if (ride.current) ride.current.photo = view.current.photo;
+    if (map.current) setLook(map.current, l);
+  };
+  const tilt = () => {
+    const f = !flat, r = ride.current;
+    setFlat(f); view.current.flat = f;
+    if (r) r.flat = f;
+    if (r?.following && phase === 'riding') { r.start(); return; } // the ride's own camera tilts by itself
+    map.current?.easeTo({ pitch: f ? 0 : phase === 'end' ? 28 : 50, duration: calm() ? 0 : 900 });
+  };
+  const find = () => {
+    if (!navigator.geolocation) { setMessage('This browser cannot tell where you are. Search for your town instead.'); return; }
+    setFinding(true); setMessage('');
+    navigator.geolocation.getCurrentPosition(p => {
+      setFinding(false);
+      // about one kilometre: enough for the river, and a shared link does not point at a home
+      void begin([Math.round(p.coords.longitude * 100) / 100, Math.round(p.coords.latitude * 100) / 100]);
+    }, e => {
+      setFinding(false);
+      setMessage(e.code === e.PERMISSION_DENIED ? 'Location is turned off for this site. Allow it in your browser, or search for your town.' : 'Could not find where you are. Search for your town instead.');
+    }, { maximumAge: 600000, timeout: 15000 });
+  };
 
   const toggle = useCallback(() => {
     const r = ride.current;
@@ -205,8 +240,10 @@ export default function Safar() {
       <header>
         <button className="brand" onClick={home} aria-label="RainTrail, back to the start"><Mark /><span>RainTrail</span></button>
         <Search towns={towns} onPick={t => void begin([t[2], t[3]], t[0])} />
-        <button className="round" onClick={anywhere} aria-label="Let a raindrop fall at a random place" title="Random place"><Icon name="dice" /></button>
+        <button className="round" onClick={() => { ride.current?.pause(); setPlaying(false); setMenu(true); }} aria-label="Open the menu" title="Menu"><Icon name="menu" /></button>
       </header>
+
+      <MapTools look={look} onLook={changeLook} flat={flat} onFlat={tilt} finding={finding} onFind={find} />
 
       {message && <p className="toast" role="alert">{message}</p>}
 
@@ -253,6 +290,7 @@ export default function Safar() {
         </section>
       )}
 
+      {menu && <Menu onClose={() => setMenu(false)} onGo={(at, name) => void begin(at, name)} onRandom={anywhere} />}
       {sheet === 'why' && trip?.why && <WhySheet trip={trip} onClose={() => setSheet(null)} />}
       {sheet === 'share' && trip && <ShareSheet trip={trip} map={map} onClose={() => { setSheet(null); if (phase === 'riding') rejoin(); }} />}
     </main>
