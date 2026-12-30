@@ -139,13 +139,16 @@ await run(jobs, 'joins');
 //    often across the border, is missing. Terrain shows where the water goes from there.
 out.links = {};
 const rootOf = i => { while (next[i] >= 0) i = next[i]; return i; };
+// Some steps are long and straight only until a valley replaces them: join at their ends, not halfway.
+const jump = i => out.links[i] || out.inside[i] || lengthOf([P[i], P[next[i]]]) > 3;
+const onward = i => jump(i) ? i : next[i];
 const waiting = new Set(flow.join.map(j => j[0]));
 let opened = 0;
 for (const [end, reach, coast] of flow.join) {
   const [lng, lat] = P[end], dy = reach / 100, dx = dy / Math.cos(lat * Math.PI / 180), near = [];
   for (let i = 0; i < n; i++) {
     if (next[i] < 0 || Math.abs(P[i][1] - lat) > dy || Math.abs(P[i][0] - lng) > dx) continue;
-    if (!waiting.has(rootOf(i))) near.push({ id: i, a: P[i], b: P[next[i]] }); // never into a valley that is still closed
+    if (!waiting.has(rootOf(i))) near.push({ id: i, a: P[i], b: jump(i) ? P[i] : P[next[i]] }); // never into a valley that is still closed
   }
   where.forEach(([key, i], id) => { const q = abroad[key].p[i]; if (Math.abs(q[1] - lat) < dy && Math.abs(q[0] - lng) < dx) near.push({ id: n + id, a: abroad[key].p[i - 1], b: q }); });
   let done = false;
@@ -156,7 +159,7 @@ for (const [end, reach, coast] of flow.join) {
       if (!r) continue;
       if (r.id < 0) { out.border[end] = { path: round(r.path), to: null }; out.ends[end] = lng < 77.55 ? 'A' : 'B'; }
       else if (r.id >= n) { const to = where[r.id - n]; out.border[end] = { path: round(r.path), to }; out.ends[end] = ['T', ...to]; }
-      else { const to = next[r.id]; out.links[end] = { to, path: [...round(r.path), P[to]] }; next[end] = to; }
+      else { const to = onward(r.id); out.links[end] = { to, path: [...round(r.path), P[to]] }; next[end] = to; }
       done = true; opened++; waiting.delete(end);
     } catch (e) { if (far !== reach) console.log(`outlet at ${lat}, ${lng}: ${e}`); }
   }
@@ -182,12 +185,12 @@ for (const [river, lat, lng, reach] of LOST) {
   for (let i = 0; i < n; i++) {
     if (next[i] < 0 || Math.abs(P[i][1] - lat) > dy || Math.abs(P[i][0] - lng) > dx) continue;
     const e = next[rootOf(i)];
-    if ((e > -1e9 ? meta.term[-1 - e] : out.ends[rootOf(i)]) !== 'D') near.push({ id: i, a: P[i], b: P[next[i]] }); // only rivers that go somewhere, so never in a circle
+    if ((e > -1e9 ? meta.term[-1 - e] : out.ends[rootOf(i)]) !== 'D') near.push({ id: i, a: P[i], b: jump(i) ? P[i] : P[next[i]] }); // only rivers that go somewhere, so never in a circle
   }
   try {
     const r = await downhill(P[end], near, reach);
     if (!r) { console.log(`${river}: no way found, kept as it was`); continue; }
-    const to = next[r.id];
+    const to = onward(r.id);
     out.links[end] = { to, path: [...round(r.path), P[to]] };
     next[end] = to; linked++;
     console.log(`${river}: ${lengthOf(r.path).toFixed(1)} km on to the next river`);
