@@ -22,7 +22,9 @@ interface Net {
   towns: [string, number, number, number][]; bridges: Bridges;
 }
 /** Valleys that replace straight joins; made by scripts/fix-gaps.mjs. */
-interface Bridges { inside: Record<number, LngLat[]>; border: Record<number, { path: LngLat[]; to: [string, number] | null }>; abroad?: Record<string, Abroad>; links?: Record<number, { to: number; path: LngLat[] }> }
+interface Bridges { inside: Record<number, LngLat[]>; border: Record<number, { path: LngLat[]; to: [string, number] | null }>; abroad?: Record<string, Abroad>; links?: Record<number, { to: number; path: LngLat[] }>;
+  /** Rivers that run the other way than first guessed: ranges, single points, and new ends. */
+  back?: [number, number][]; turn?: [number, number][]; ends?: Record<number, Terminal> }
 
 const COUNTRY: Record<string, string> = {
   ganga: 'Bangladesh', brahmaputra: 'Bangladesh', tista: 'Bangladesh', barak: 'Bangladesh',
@@ -57,6 +59,9 @@ function net(): Net {
   }
   const made = path.join(process.cwd(), 'data', 'bridges.json');
   const bridges: Bridges = fs.existsSync(made) ? JSON.parse(fs.readFileSync(made).toString()) : { inside: {}, border: {} };
+  for (const [a, b] of bridges.back ?? []) for (let i = a; i <= b; i++) next[i] = i + 1;
+  for (const [i, j] of bridges.turn ?? []) next[i] = j;
+  for (const [i, t] of Object.entries(bridges.ends ?? {})) { meta.term.push(t); next[+i] = -meta.term.length; }
   // rivers whose last stretch is missing from the data
   for (const [i, l] of Object.entries(bridges.links ?? {})) {
     next[+i] = l.to;
@@ -171,19 +176,20 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
     } catch { sure = false; }
   }
 
-  const name = given || placeName(w, p), raw: LngLat[] = [p];
+  const name = given || placeName(w, p), raw: LngLat[] = [p], joins: number[] = [];
   const parts: { n: string; i: number }[] = [];
   const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: raw.length }); };
   let end = '', endNote = 'Journey complete', country = '';
   if (lead.length && lengthOf([p, ...lead]) > 4) enter(SMALL);
   raw.push(...lead);
+  joins.push(raw.length); // where the water enters another river
   for (;;) {
     enter(w.names[w.name[u]]);
     raw.push([w.lng[u], w.lat[u]]);
     const nx = w.next[u];
-    if (nx >= 0) { const valley = w.bridges.inside[u]; if (valley) raw.push(...valley.slice(1, -1)); u = nx; continue; }
+    if (nx >= 0) { const valley = w.bridges.inside[u]; if (valley) raw.push(...valley.slice(1, -1)); if (nx !== u - 1 && nx !== u + 1) joins.push(raw.length); u = nx; continue; }
     const t = w.term[-1 - nx], border = w.bridges.border[u];
-    if (border) raw.push(...border.path.slice(1));
+    if (border) { joins.push(raw.length); raw.push(...border.path.slice(1)); joins.push(raw.length); }
     if (border && !border.to) end = seaAt(raw[raw.length - 1]);
     else if (Array.isArray(t)) {
       let key = border?.to?.[0] ?? t[1], i = border?.to?.[1] ?? t[2];
@@ -191,6 +197,7 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
       for (;;) {
         const r = w.abroad[key];
         enter(english(r.n));
+        joins.push(raw.length);
         for (let j = i; j < r.p.length; j++) raw.push(r.p[j]);
         const parent = w.abroad[r.to];
         if (!parent) { end = english(r.to); break; }
@@ -207,7 +214,7 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
   }
 
   // where two pieces of data meet, the line may run past and come back over itself
-  const { pts, moved } = cutSpurs(raw);
+  const { pts, moved } = cutSpurs(raw, joins, q => (heightAt(w, q) > 700 ? 0.5 : 1.2)); // narrower in the hills, so as not to cross a ridge
   for (const q of parts) q.i = moved(q.i);
 
   const at = new Float64Array(pts.length);

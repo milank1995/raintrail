@@ -24,6 +24,8 @@ To see it at its real speed, use `npm run build` and then `npm start`. `npm run 
 | `lib/server/downhill.mjs` | Finds the valley water takes to the nearest river, from terrain heights (needs internet) |
 | `lib/server/spurs.mjs` | Cuts out stretches where the route would run back over itself |
 | `data/bridges.json` | Valleys that replace straight joins in the river data. Run `npm run gaps` to rebuild it |
+| `data/flow.json` | Which way each river runs, from terrain heights |
+| `data/traced.json` | The last stretches of the Ganga, Brahmaputra, Meghna, Indus and Irrawaddy, traced from Sentinel-2 cloudless 2016 by EOX, CC BY 4.0 |
 | `app/api/safar/route.ts` | `GET /api/safar?lat=18.52&lng=73.86&n=Pune` |
 | `components/` | The parts of the screen. `RiverRuler` is the timeline shaped like the river's fall |
 | `data/` | The connected river network (stays on the server) |

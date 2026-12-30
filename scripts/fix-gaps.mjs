@@ -10,6 +10,12 @@ let k = 0, x = 0, y = 0;
 const take = () => { let r = 0, m = 1, c; do { c = bin[k++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r & 1 ? -(r + 1) / 2 : r / 2; };
 for (let i = 0; i < n; i++) { x += take(); y += take(); P[i] = [x / 1e5, y / 1e5]; next[i] = i - 1; }
 for (let c = 0, o = 0; c < meta.chains.length; c += 2) { next[o] = meta.chains[c + 1]; o += meta.chains[c]; }
+// Which way each river runs, worked out from real heights (data/flow.json). The river data
+// does not say, and the first guess sent some rivers over a mountain pass.
+const flow = JSON.parse(read('flow.json')), was = next.slice();
+for (const [a, b] of flow.back) for (let i = a; i <= b; i++) next[i] = i + 1;
+for (const [i, j] of flow.turn) next[i] = j;
+for (const [i] of [...flow.sea, ...flow.join]) next[i] = -1e9; // an outlet the data did not know about
 const sea = p => { const i = Math.floor((p[0] - 66) / 0.03), j = Math.floor((38 - p[1]) / 0.03); return i >= 0 && j >= 0 && i < 1066 && j < 1100 && mask[j * 1066 + i] === 0; };
 const round = p => p.map(q => q.map(v => Math.round(v * 1e5) / 1e5));
 
@@ -19,7 +25,13 @@ const run = async (jobs, label) => {
   await Promise.all([worker(), worker(), worker()]);
   console.log(`${label}: ${jobs.length - failed} fixed, ${failed} kept as they were`);
 };
-const out = { inside: {}, border: {}, abroad: {} };
+const out = { inside: {}, border: {}, abroad: {}, back: flow.back, turn: flow.turn, ends: Object.fromEntries(flow.sea) };
+
+// The Manipur River was drawn through the wrong valley. These points lie in the right one,
+// read from terrain heights; step 1 finds the way between them.
+const closest = (p, q) => { let b = 1e9, k = 0; p.forEach((v, i) => { const d = lengthOf([v, q]); if (d < b) { b = d; k = i; } }); return k; };
+const before = { manipur: abroad.manipur.p };
+abroad.manipur.p = [[93.866, 24.226], [93.748, 23.935], [93.714, 23.728], [93.634, 23.634], [93.677, 23.489], [93.609, 23.375], [93.639, 23.145], [93.661, 22.975], [93.741, 22.905], [93.889, 22.807], [93.995, 22.812], [94.045, 22.87], [94.06, 23.01], [94.1, 23.2], [94.185, 23.2], [94.31, 23.195]];
 
 // 1. Rivers outside India: long straight steps, and the last stretch to the river they join.
 const parts = {}, joins = {};
@@ -44,6 +56,7 @@ for (const [key, r] of Object.entries(abroad)) {
   if (joins[key]) p.push(...joins[key].slice(1));
   abroad[key] = out.abroad[key] = { ...r, p };
 }
+for (const [key, p] of Object.entries(before)) index[key] = p.map(q => index[key][closest(abroad[key].p.filter((_, i) => index[key].includes(i)), q)]);
 // 2. The lines outside India are drawn from a small-scale map and climb hillsides.
 //    In hilly country, lay them again along the valley floor.
 const floor = async (p, km) => { const h = await heights(p, km); return { p: h.low, relief: h.high - h.bottom }; };
@@ -81,17 +94,36 @@ for (const r of relaid) {
   abroad[r.key] = out.abroad[r.key] = { ...abroad[r.key], p };
 }
 
+// 3. The last stretches of the Ganga, Brahmaputra, Meghna, Indus and Irrawaddy, drawn
+//    from the satellite picture. The small-scale map follows side channels there, or stops
+//    before the sea. From its first point on, each line replaces what was there.
+const traced = JSON.parse(read('traced.json'));
+const rounded = p => { // cut the corners twice, keep both ends
+  for (let k = 0; k < 2; k++) p = [p[0], ...p.slice(1).flatMap((b, i) => { const a = p[i]; return [[a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]]; }), p.at(-1)];
+  return p.flatMap((b, i) => { if (!i) return [b]; const a = p[i - 1], n = Math.ceil(lengthOf([a, b]) / 0.5); return Array.from({ length: n }, (_, j) => [a[0] + (b[0] - a[0]) * (j + 1) / n, a[1] + (b[1] - a[1]) * (j + 1) / n]); });
+};
+for (const [key, line] of Object.entries(traced)) {
+  const old = abroad[key].p, cut = closest(old, line[0]), p = [...old.slice(0, cut), ...round(rounded(line))];
+  index[key] = index[key].map(j => j < cut ? j : closest(p, old[j]));
+  abroad[key] = out.abroad[key] = { ...abroad[key], p };
+  console.log(`${key}: last ${Math.round(lengthOf(p.slice(cut)))} km follow the satellite picture`);
+}
+
 // every piece of those rivers, numbered so that a join can be found again
 const pieces = [], where = [];
 for (const [key, r] of Object.entries(abroad)) for (let i = 1; i < r.p.length; i++) { pieces.push({ id: where.length, a: r.p[i - 1], b: r.p[i] }); where.push([key, i]); }
 
 const jobs = [];
-for (const i of gaps) jobs.push(async () => {
-  const a = P[i], b = P[next[i]], gap = lengthOf([a, b]), r = await downhill(a, [{ id: 1, a: b, b }], Math.max(5, gap * 1.8));
-  if (r && lengthOf(r.path) < gap * 5 + 8) { out.inside[i] = round(r.path); return true; }
-});
+for (const g of gaps) {
+  const j = was[g], i = next[g] === j ? g : next[j] === g ? j : -1; // the join may now run the other way
+  if (i < 0) continue;
+  jobs.push(async () => {
+    const a = P[i], b = P[next[i]], gap = lengthOf([a, b]), r = await downhill(a, [{ id: 1, a: b, b }], Math.max(5, gap * 1.8));
+    if (r && lengthOf(r.path) < gap * 5 + 8) { out.inside[i] = round(r.path); return true; }
+  });
+}
 for (let i = 0; i < n; i++) {
-  const t = next[i] < 0 && meta.term[-1 - next[i]];
+  const t = next[i] < 0 && next[i] > -1e9 && meta.term[-1 - next[i]];
   if (!Array.isArray(t)) continue;
   const a = P[i], spot = index[t[1]][t[2]], gap = lengthOf([a, abroad[t[1]].p[spot]]);
   out.border[i] = { path: [a], to: [t[1], spot] };
@@ -103,7 +135,36 @@ for (let i = 0; i < n; i++) {
 }
 await run(jobs, 'joins');
 
-// 3. Rivers that stop on dry land in the data although they really reach another river.
+// 4. The new outlets: valleys that were closed in by mountains because their last stretch,
+//    often across the border, is missing. Terrain shows where the water goes from there.
+out.links = {};
+const rootOf = i => { while (next[i] >= 0) i = next[i]; return i; };
+const waiting = new Set(flow.join.map(j => j[0]));
+let opened = 0;
+for (const [end, reach, coast] of flow.join) {
+  const [lng, lat] = P[end], dy = reach / 100, dx = dy / Math.cos(lat * Math.PI / 180), near = [];
+  for (let i = 0; i < n; i++) {
+    if (next[i] < 0 || Math.abs(P[i][1] - lat) > dy || Math.abs(P[i][0] - lng) > dx) continue;
+    if (!waiting.has(rootOf(i))) near.push({ id: i, a: P[i], b: P[next[i]] }); // never into a valley that is still closed
+  }
+  where.forEach(([key, i], id) => { const q = abroad[key].p[i]; if (Math.abs(q[1] - lat) < dy && Math.abs(q[0] - lng) < dx) near.push({ id: n + id, a: abroad[key].p[i - 1], b: q }); });
+  let done = false;
+  for (const far of [reach, Math.min(120, reach * 2)]) {
+    if (done) break;
+    try {
+      const r = await downhill(P[end], near, far, coast ? sea : null);
+      if (!r) continue;
+      if (r.id < 0) { out.border[end] = { path: round(r.path), to: null }; out.ends[end] = lng < 77.55 ? 'A' : 'B'; }
+      else if (r.id >= n) { const to = where[r.id - n]; out.border[end] = { path: round(r.path), to }; out.ends[end] = ['T', ...to]; }
+      else { const to = next[r.id]; out.links[end] = { to, path: [...round(r.path), P[to]] }; next[end] = to; }
+      done = true; opened++; waiting.delete(end);
+    } catch (e) { if (far !== reach) console.log(`outlet at ${lat}, ${lng}: ${e}`); }
+  }
+  if (!done) { out.ends[end] = 'D'; waiting.delete(end); console.log(`outlet at ${lat}, ${lng}: no way found`); }
+}
+console.log(`outlets: ${opened} of ${flow.join.length} opened`);
+
+// 5. Rivers that stop on dry land in the data although they really reach another river.
 //    Most of them belong to the Luni basin. Rivers that truly die in the desert
 //    (Ghaggar, Kantli, the streams around Jaisalmer) are left alone on purpose.
 const LOST = [ // river, lat and lng of its last point, how far to look in km
@@ -112,17 +173,16 @@ const LOST = [ // river, lat and lng of its last point, how far to look in km
   ['Chitrani Ka Bala', 25.324, 72.585, 18], ['Mameji Ka Wala', 25.589, 72.471, 20], ['Sukri', 26.5, 73.341, 18], ['Golaani', 26.304, 72.903, 18],
   ['Dhauli', 26.621, 73.576, 15], ['Banka Bala', 26.639, 73.781, 18], ['Umai', 22.807, 71.531, 8],
 ];
-out.links = {};
-const rootOf = i => { while (next[i] >= 0) i = next[i]; return i; };
 let linked = 0;
 for (const [river, lat, lng, reach] of LOST) {
   let end = -1;
-  for (let i = 0; i < n; i++) if (next[i] < 0 && meta.term[-1 - next[i]] === 'D' && Math.hypot(P[i][0] - lng, P[i][1] - lat) < 0.002) end = i;
+  for (let i = 0; i < n; i++) if (next[i] < 0 && next[i] > -1e9 && meta.term[-1 - next[i]] === 'D' && Math.hypot(P[i][0] - lng, P[i][1] - lat) < 0.002) end = i;
   if (end < 0) { console.log(`${river}: not found in the data`); continue; }
   const dy = reach / 100, dx = dy / Math.cos(lat * Math.PI / 180), near = [];
   for (let i = 0; i < n; i++) {
     if (next[i] < 0 || Math.abs(P[i][1] - lat) > dy || Math.abs(P[i][0] - lng) > dx) continue;
-    if (meta.term[-1 - next[rootOf(i)]] !== 'D') near.push({ id: i, a: P[i], b: P[next[i]] }); // only rivers that go somewhere, so never in a circle
+    const e = next[rootOf(i)];
+    if ((e > -1e9 ? meta.term[-1 - e] : out.ends[rootOf(i)]) !== 'D') near.push({ id: i, a: P[i], b: P[next[i]] }); // only rivers that go somewhere, so never in a circle
   }
   try {
     const r = await downhill(P[end], near, reach);
