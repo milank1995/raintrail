@@ -62,7 +62,7 @@ export default function ShareSheet({ trip, map, onClose }: { trip: Trip; map: Re
       [...list, trip.end].forEach((s, i, a) => { const t = s + (i < a.length - 1 ? '  →  ' : ''); if (g.measureText(line + t).width > 960) { g.fillText(line, 60, y); y += 50; line = ''; } line += t; });
       g.fillText(line, 60, y);
       g.fillStyle = '#fff'; g.font = '112px "Rozha One"'; g.fillText(`${Math.round(trip.km).toLocaleString('en-IN')} km`, 60, 1240);
-      g.font = '600 32px Mukta'; g.fillText(`Nadi Safar  ${location.host}`, 60, 1300);
+      g.font = '600 32px Mukta'; g.fillText(`RainTrail  ${location.host}`, 60, 1300);
       setSrc(c.toDataURL('image/jpeg', 0.92));
     });
     return () => { on = false; };
@@ -70,7 +70,7 @@ export default function ShareSheet({ trip, map, onClose }: { trip: Trip; map: Re
 
   const send = () => card.current?.toBlob(async blob => {
     if (!blob) return;
-    const file = new File([blob], 'nadi-safar.jpg', { type: 'image/jpeg' });
+    const file = new File([blob], 'raintrail.jpg', { type: 'image/jpeg' });
     if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], text, url: location.href }); } catch { /* closed by the user */ } return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     setNote('Image downloaded.');

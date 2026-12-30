@@ -6,7 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Nadi Safar: Where does a raindrop go?',
+  title: 'RainTrail: Where does a raindrop go?',
   description: 'Tap anywhere in India and follow a raindrop, river by river, to the sea.',
 };
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#06303f' };

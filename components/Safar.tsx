@@ -191,7 +191,7 @@ export default function Safar() {
       <div className="shade" aria-hidden="true" />
 
       <header>
-        <button className="brand" onClick={home} aria-label="Nadi Safar, back to the start">Nadi Safar</button>
+        <button className="brand" onClick={home} aria-label="RainTrail, back to the start">RainTrail</button>
         <Search towns={towns} onPick={t => void begin([t[2], t[3]], t[0])} />
         <button className="round" onClick={anywhere} aria-label="Let a raindrop fall at a random place" title="Random place"><Icon name="dice" /></button>
       </header>

@@ -1,4 +1,4 @@
-# Nadi Safar
+# RainTrail
 
 Tap anywhere in India and follow a raindrop in 3D, river by river, to the sea.
 
