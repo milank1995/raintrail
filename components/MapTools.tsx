@@ -12,7 +12,15 @@ export default function MapTools({ look, onLook, flat, onFlat, finding, onFind }
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const away = (e: PointerEvent) => {
+      if (box.current?.contains(e.target as Node)) return;
+      setOpen(false);
+      if (!(e.target as Element).closest('.map')) return;
+      // this tap only closes the panel: keep its click from the map, where it would let a raindrop fall
+      const stop = (c: MouseEvent) => c.stopPropagation();
+      addEventListener('click', stop, { capture: true, once: true });
+      addEventListener('pointerdown', () => removeEventListener('click', stop, true), { capture: true, once: true }); // a drag may end without a click
+    };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     addEventListener('pointerdown', away); addEventListener('keydown', key);
     return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', key); };

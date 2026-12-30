@@ -53,6 +53,7 @@ export default function Safar() {
   const [menu, setMenu] = useState(false);
   const [look, setLookState] = useState<Look>(LOOK);
   const [flat, setFlat] = useState(false);
+  const [tilted, setTilted] = useState(false); // how the map stands right now, whatever tilted it
   const [finding, setFinding] = useState(false);
   const view = useRef({ flat: false, photo: true }); // the same, for code that runs outside React
 
@@ -139,6 +140,7 @@ export default function Safar() {
     marker.current = new Marker({ element: el, anchor: 'bottom', opacityWhenCovered: '0.4' });
     m.on('click', e => { void begin([e.lngLat.lng, e.lngLat.lat]); });
     const free = (e: { originalEvent?: unknown }) => { if (e.originalEvent && ride.current?.following) { ride.current.following = false; m.setCenterClampedToGround(true); setFollowing(false); } };
+    m.on('pitchend', () => setTilted(m.getPitch() > 10));
     m.on('dragstart', free); m.on('rotatestart', free); m.on('pitchstart', free); m.on('wheel', free); m.on('touchmove', e => { if (e.points.length > 1) free(e); });
     m.once('load', () => {
       const mine = keptLook(); setLookState(mine); setLook(m, mine); view.current.photo = mine.ground === 'satellite';
@@ -174,7 +176,10 @@ export default function Safar() {
     if (ride.current) ride.current.photo = view.current.photo;
     if (map.current) setLook(map.current, l);
   };
+  // with no ride on screen the button turns the map itself, which opens seen from above
+  const riding = phase === 'flying' || phase === 'riding' || phase === 'end';
   const tilt = () => {
+    if (!riding) { setTilted(!tilted); map.current?.easeTo({ pitch: tilted ? 0 : 50, duration: calm() ? 0 : 900 }); return; }
     const f = !flat, r = ride.current;
     setFlat(f); view.current.flat = f;
     if (r) r.flat = f;
@@ -208,7 +213,7 @@ export default function Safar() {
   const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
   const home = () => {
     job.current++; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
-    clearRoute();
+    clearRoute(); setTilted(false);
     map.current?.fitBounds(INDIA, { pitch: 0, bearing: 0, duration: calm() ? 0 : 2200, padding: room() });
   };
   const anywhere = () => { if (!towns.length) return; const t = towns[Math.floor(Math.random() * towns.length)]; void begin([t[2], t[3]], t[0]); };
@@ -243,7 +248,7 @@ export default function Safar() {
         <button className="round" onClick={() => { ride.current?.pause(); setPlaying(false); setMenu(true); }} aria-label="Open the menu" title="Menu"><Icon name="menu" /></button>
       </header>
 
-      <MapTools look={look} onLook={changeLook} flat={flat} onFlat={tilt} finding={finding} onFind={find} />
+      <MapTools look={look} onLook={changeLook} flat={riding ? flat : !tilted} onFlat={tilt} finding={finding} onFind={find} />
 
       {message && <p className="toast" role="alert">{message}</p>}
 
