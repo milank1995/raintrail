@@ -197,5 +197,35 @@ for (const [river, lat, lng, reach] of LOST) {
   } catch (e) { console.log(`${river}: ${e}`); }
 }
 console.log(`lost rivers: ${linked} of ${LOST.length} joined`);
+// 6. The river lines stop where the mouth begins to widen, often some way short of the sea.
+//    Carry each one on, along the lowest ground and water, until it is well out at sea.
+const cell = p => [Math.floor((p[0] - 66) / 0.03), Math.floor((38 - p[1]) / 0.03)];
+const wet = (i, j) => i >= 0 && j >= 0 && i < 1066 && j < 1100 && mask[j * 1066 + i] === 0;
+const around = (i, j) => { let c = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if (wet(i + a, j + b)) c++; return c; };
+const open = p => { const [i, j] = cell(p); return wet(i, j) && around(i, j) >= 7; }; // not a creek or a harbour
+const mouths = [];
+const outward = async from => {
+  if (open(from)) return null;
+  const [ci, cj] = cell(from);
+  let far = 99;
+  for (let a = -20; a <= 20; a++) for (let b = -20; b <= 20; b++) if (wet(ci + a, cj + b) && around(ci + a, cj + b) >= 7) far = Math.min(far, lengthOf([from, [66 + (ci + a + 0.5) * 0.03, 38 - (cj + b + 0.5) * 0.03]]));
+  if (far === 99) throw new Error(`no sea near ${from}`);
+  for (const reach of [Math.max(9, far * 1.5 + 3), Math.max(16, far * 2.5 + 6)]) {
+    const r = await downhill(from, [], reach, open);
+    if (r) { const way = round(r.path), i = way.findIndex(open); return i < 0 ? way : way.slice(0, i + 1); } // the search can slip past the first open water and run on for miles
+  }
+  throw new Error(`no way out to sea from ${from}`);
+};
+for (let i = 0; i < n; i++) {
+  if (next[i] >= 0) continue;
+  const t = next[i] > -1e9 ? meta.term[-1 - next[i]] : out.ends[i];
+  if (t !== 'A' && t !== 'B') continue;
+  const had = out.border[i]?.path, from = had ? had.at(-1) : P[i];
+  mouths.push(async () => { const way = await outward(from); if (way) out.border[i] = { path: [...(had ?? []).slice(0, -1), ...way], to: null }; return true; });
+}
+// the same for rivers that reach the sea in another country, such as the Kaladan
+for (const r of Object.values(out.abroad)) if (!out.abroad[r.to] && !r.to.includes('Rann')) mouths.push(async () => { const way = await outward(r.p.at(-1)); if (way) r.p = [...r.p, ...way.slice(1)]; return true; });
+await run(mouths, 'mouths');
+
 fs.writeFileSync(new URL('../data/bridges.json', import.meta.url), JSON.stringify(out));
 console.log('Saved data/bridges.json. Now run: npm run build');

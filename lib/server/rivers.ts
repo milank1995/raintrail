@@ -177,6 +177,7 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
   }
 
   const name = given || placeName(w, p), raw: LngLat[] = [p], joins: number[] = [];
+  let mouth = -1; // where the river's own line ends and the way out to sea begins
   const parts: { n: string; i: number }[] = [];
   const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: raw.length }); };
   let end = '', endNote = 'Journey complete', country = '';
@@ -189,8 +190,10 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
     const nx = w.next[u];
     if (nx >= 0) { const valley = w.bridges.inside[u]; if (valley) raw.push(...valley.slice(1, -1)); if (nx !== u - 1 && nx !== u + 1) joins.push(raw.length); u = nx; continue; }
     const t = w.term[-1 - nx], border = w.bridges.border[u];
+    if (border && !border.to) mouth = raw.length - 1;
     if (border) { joins.push(raw.length); raw.push(...border.path.slice(1)); joins.push(raw.length); }
-    if (border && !border.to) end = seaAt(raw[raw.length - 1]);
+    // a way on to the open sea; a river that ends at a sea is named below, by its own sea
+    if (border && !border.to && t !== 'A' && t !== 'B') end = seaAt(raw[raw.length - 1]);
     else if (Array.isArray(t)) {
       let key = border?.to?.[0] ?? t[1], i = border?.to?.[1] ?? t[2];
       country = COUNTRY[key] ?? '';
@@ -216,6 +219,7 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
   // where two pieces of data meet, the line may run past and come back over itself
   const { pts, moved } = cutSpurs(raw, joins, q => (heightAt(w, q) > 700 ? 0.5 : 1.2)); // narrower in the hills, so as not to cross a ridge
   for (const q of parts) q.i = moved(q.i);
+  if (mouth >= 0) mouth = moved(mouth);
 
   const at = new Float64Array(pts.length);
   for (let i = 1; i < pts.length; i++) at[i] = at[i - 1] + distance(pts[i - 1], pts[i]);
@@ -223,13 +227,14 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
 
   // Keep a river when the drop stays in it for a while, and always the first one.
   const runs = parts.map((q, i) => ({ name: q.n, from: at[q.i], to: i + 1 < parts.length ? at[parts[i + 1].i] : km }));
+  const shore = mouth >= 0 ? at[mouth] : km;
   let rivers: RiverPart[] = [];
   runs.forEach((q, i) => {
-    if (i && q.to - q.from < 9) return;
+    if (i && Math.min(q.to, shore) - q.from < 9) return; // the way out to sea does not make a creek a river
     const last = rivers.at(-1);
     if (last?.name === q.name) last.to = q.to; else rivers.push({ ...q });
   });
-  while (!country && rivers.length > 1 && rivers.at(-1)!.to - rivers.at(-1)!.from < 45 && rivers.at(-2)!.to - rivers.at(-2)!.from > 150) rivers.pop();
+  while (!country && rivers.length > 1 && Math.min(rivers.at(-1)!.to, shore) - rivers.at(-1)!.from < 45 && rivers.at(-2)!.to - rivers.at(-2)!.from > 150) rivers.pop();
   rivers = rivers.map((r, i) => ({ ...r, from: i ? r.from : 0, to: i + 1 < rivers.length ? rivers[i + 1].from : km }));
 
   const events: TripEvent[] = [{ km: 0, name, note: 'The drop falls here', kind: 'start' }];
