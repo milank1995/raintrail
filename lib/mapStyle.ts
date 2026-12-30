@@ -1,4 +1,4 @@
-import type { StyleSpecification, ExpressionSpecification } from 'maplibre-gl';
+import type { Map as MapLibre, StyleSpecification, ExpressionSpecification } from 'maplibre-gl';
 import { ENGLISH } from './names';
 
 export const SATELLITE = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
@@ -29,6 +29,29 @@ export function wetUntil(share: number): ExpressionSpecification {
   return ['step', ['line-progress'], share <= 0 ? CLEAR : WATER, at, share >= 1 ? WATER : CLEAR];
 }
 
+const RIVERS: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'r'], 0, 0.55, 40, 0.9];
+const LINE = {
+  'trip-edge': ['interpolate', ['linear'], ['zoom'], 4, 6, 12, 14], trip: ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 7], wet: ['interpolate', ['linear'], ['zoom'], 4, 2, 12, 5],
+} satisfies Record<string, ExpressionSpecification>;
+const BOLD = { 'trip-edge': 14, trip: 9, wet: 5.5 };
+
+/**
+ * The whole journey seen at once, at its end and on the share card: the route is bold, and
+ * other rivers step back. Otherwise a blue route is lost among a hundred blue rivers.
+ */
+export function showJourney(map: MapLibre, on: boolean) {
+  if (!map.getLayer('wet')) return;
+  for (const id of ['trip-edge', 'trip', 'wet'] as const) map.setPaintProperty(id, 'line-width', on ? BOLD[id] : LINE[id]);
+  map.setPaintProperty('rivers', 'line-opacity', on ? 0.28 : RIVERS);
+  map.setPaintProperty('river-names', 'text-opacity', on ? 0 : 1);
+  map.setPaintProperty('state-names', 'text-opacity', on ? 0.45 : 0.9);
+  map.setPaintProperty('town-names', 'text-opacity', on ? 0.85 : 1);
+  // names stand above their place, so they do not cover the route
+  map.setLayoutProperty('town-names', 'text-anchor', on ? 'bottom' : 'center');
+  map.setLayoutProperty('town-names', 'text-offset', on ? [0, -0.55] : [0, 0]);
+  map.setLayoutProperty('start', 'visibility', on ? 'visible' : 'none');
+}
+
 export function mapStyle(origin: string): StyleSpecification {
   return {
     version: 8,
@@ -42,6 +65,7 @@ export function mapStyle(origin: string): StyleSpecification {
       stateNames: { type: 'geojson', data: { type: 'FeatureCollection', features: STATES.map(([n, la, lo]) => ({ type: 'Feature', properties: { n }, geometry: { type: 'Point', coordinates: [lo, la] } })) } },
       towns: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, attribution: 'Towns: GeoNames' },
       trip: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2 },
+      start: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       wet: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2, lineMetrics: true },
     },
     terrain: { source: 'terrain', exaggeration: EXAGGERATION },
@@ -51,10 +75,11 @@ export function mapStyle(origin: string): StyleSpecification {
       { id: 'satellite', type: 'raster', source: 'satellite', paint: { 'raster-fade-duration': 0, 'raster-saturation': -0.06, 'raster-contrast': 0.03, 'raster-brightness-max': ['interpolate', ['linear'], ['zoom'], 4, 0.78, 9, 1] } },
       { id: 'outside', type: 'fill', source: 'outside', paint: { 'fill-color': '#042430', 'fill-antialias': false, 'fill-opacity': DIM, 'fill-opacity-transition': { duration: 1200, delay: 0 } } },
       { id: 'states', type: 'line', source: 'states', maxzoom: 8, paint: { 'line-color': '#ffffff', 'line-opacity': ['interpolate', ['linear'], ['zoom'], 4, 0.5, 7, 0.32, 8, 0], 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.6, 8, 1.1] } },
-      { id: 'rivers', type: 'line', source: 'rivers', 'source-layer': 'rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#58b7d6', 60, '#8be4f7'], 'line-opacity': ['interpolate', ['linear'], ['get', 'r'], 0, 0.55, 40, 0.9], 'line-width': width } },
-      { id: 'trip-edge', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#04222e', 'line-opacity': 0.55, 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 6, 12, 14] } },
-      { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 3, 12, 7] } },
-      { id: 'wet', type: 'line', source: 'wet', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-gradient': wetUntil(0), 'line-width': ['interpolate', ['linear'], ['zoom'], 4, 2, 12, 5] } },
+      { id: 'rivers', type: 'line', source: 'rivers', 'source-layer': 'rivers', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['interpolate', ['linear'], ['get', 'r'], 0, '#58b7d6', 60, '#8be4f7'], 'line-opacity': RIVERS, 'line-width': width } },
+      { id: 'trip-edge', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#04222e', 'line-opacity': 0.55, 'line-width': LINE['trip-edge'] } },
+      { id: 'trip', type: 'line', source: 'trip', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': LINE.trip } },
+      { id: 'wet', type: 'line', source: 'wet', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-gradient': wetUntil(0), 'line-width': LINE.wet } },
+      { id: 'start', type: 'circle', source: 'start', layout: { visibility: 'none' }, paint: { 'circle-radius': 8, 'circle-color': '#ffb84d', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 } },
       { id: 'river-names', type: 'symbol', source: 'rivers', 'source-layer': 'rivers', minzoom: 5, filter: ['has', 'n'], layout: { 'symbol-placement': 'line', 'symbol-spacing': 420, 'text-field': ['coalesce', ['get', ['get', 'n'], ['literal', ENGLISH]], ['get', 'n']], 'text-font': ['Anek Latin Map'], 'text-size': ['interpolate', ['linear'], ['get', 'r'], 10, 14, 55, 20], 'symbol-sort-key': ['-', 0, ['get', 'r']], 'text-max-angle': 20, 'text-pitch-alignment': 'viewport', 'text-padding': 8 }, paint: { 'text-color': '#d9f7ff', 'text-halo-color': '#042430', 'text-halo-width': 1.6 } },
       { id: 'town-names', type: 'symbol', source: 'towns', filter: ['>=', ['get', 'w'], ['interpolate', ['linear'], ['zoom'], 4, 6.3, 6, 5.5, 8, 4.9, 10, 4.2, 12, 3]], layout: { 'text-field': ['get', 'n'], 'text-font': ['Anek Latin Map Bold'], 'text-size': ['interpolate', ['linear'], ['get', 'w'], 3, 14, 6.5, 19], 'symbol-sort-key': ['-', 0, ['get', 'w']], 'text-padding': 6 }, paint: { 'text-color': '#ffffff', 'text-halo-color': '#042430', 'text-halo-width': 1.8 } },
       { id: 'state-names', type: 'symbol', source: 'stateNames', maxzoom: 7, layout: { 'text-field': ['get', 'n'], 'text-font': ['Anek Latin Map'], 'text-size': ['interpolate', ['linear'], ['zoom'], 4, 14, 7, 20], 'text-letter-spacing': 0.06, 'text-padding': 4 }, paint: { 'text-color': '#fff6d8', 'text-opacity': 0.9, 'text-halo-color': '#042430', 'text-halo-width': 1.4 } },

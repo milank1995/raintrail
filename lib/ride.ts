@@ -183,6 +183,9 @@ export class Ride {
   play() { if (this.position >= this.km - 0.01) { this.painted = 0; this.seek(0); } this.playing = true; this.start(); }
   pause() { this.playing = false; this.paint(); }
 
+  /** Blue up to the drop again, after something else coloured the route. */
+  repaint() { this.paint(); }
+
   /** Turn the route blue up to the drop, or to where it will be in so many seconds. */
   private paint(ahead = 0) {
     const km = ahead ? this.kmAt(this.clock + ahead * this.rate) : this.position;

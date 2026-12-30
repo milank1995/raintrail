@@ -21,7 +21,7 @@ const ALSO = {
   Thiruvananthapuram: 'Trivandrum', Kozhikode: 'Calicut', Mysuru: 'Mysore', Mangaluru: 'Mangalore', Hubballi: 'Hubli', Belagavi: 'Belgaum', Kalaburagi: 'Gulbarga', Ballari: 'Bellary', Shivamogga: 'Shimoga', Tumakuru: 'Tumkur',
   Vijayapura: 'Bijapur', Visakhapatnam: 'Vizag', Puducherry: 'Pondicherry', Kanniyakumari: 'Kanyakumari', Ooty: 'Udhagamandalam', Tiruchirappalli: 'Trichy', Thoothukudi: 'Tuticorin', Thanjavur: 'Tanjore', Alappuzha: 'Alleppey', Kollam: 'Quilon',
   Thrissur: 'Trichur', Palakkad: 'Palghat', Kannur: 'Cannanore', Madikeri: 'Coorg, Kodagu', Trimbak: 'Trimbakeshwar', Panaji: 'Panjim, Goa', Nashik: 'Nasik', Guwahati: 'Gauhati', Shimla: 'Simla', Cherrapunji: 'Sohra', Vrindavan: 'Vrindaban',
-  Kanpur: 'Cawnpore', Rameswaram: 'Rameshwaram', Vijayawada: 'Bezawada', Rajamahendravaram: 'Rajahmundry', Nagapattinam: 'Negapatam', Aurangabad: 'Chhatrapati Sambhajinagar', Osmanabad: 'Dharashiv', Ahmednagar: 'Ahilyanagar', Narmadapuram: 'Hoshangabad', Hoshangabad: 'Narmadapuram',
+  Kanpur: 'Cawnpore', Rameswaram: 'Rameshwaram', Vijayawada: 'Bezawada', Rajamahendravaram: 'Rajahmundry', Nagapattinam: 'Negapatam', Aurangabad: 'Chhatrapati Sambhajinagar', Osmanabad: 'Dharashiv', Ahmednagar: 'Ahilyanagar', Ahmadnagar: 'Ahmednagar, Ahilyanagar', Chanda: 'Chandrapur', Narmadapuram: 'Hoshangabad', Hoshangabad: 'Narmadapuram',
 };
 const FIX = { Daman: 'Daman and Diu', Diu: 'Daman and Diu' }; // too small for the outline
 const ONLY = { Aurangabad: 'Maharashtra' }; // the other name belongs to this one alone
@@ -29,7 +29,7 @@ const PLACES = [
   ['Ayodhya', 26.7956, 82.1943], ['Lonavala', 18.7481, 73.4072], ['Kedarnath', 30.7346, 79.0669], ['Badrinath', 30.7433, 79.4938], ['Gangotri', 30.9947, 78.9398], ['Yamunotri', 31.014, 78.46], ['Somnath', 20.888, 70.4013],
   ['Amarkantak', 22.6717, 81.7575], ['Khajuraho', 24.8318, 79.9199], ['Ajanta Caves', 20.5519, 75.7033], ['Ellora Caves', 20.0268, 75.1771], ['Sabarimala', 9.4346, 77.0814], ['Vaishno Devi', 33.0308, 74.949],
   ['Gulmarg', 34.0484, 74.3805], ['Pahalgam', 34.0161, 75.315], ['Sonamarg', 34.3032, 75.2931], ['Auli', 30.5286, 79.5669], ['Kasol', 32.01, 77.315], ['Kaza', 32.2276, 78.071], ['McLeod Ganj', 32.2426, 76.3213],
-  ['Mahabalipuram', 12.6208, 80.1945], ['Gokarna', 14.5479, 74.3188], ['Bhimashankar', 19.072, 73.5358], ['Pachmarhi', 22.4674, 78.4346], ['Omkareshwar', 22.2456, 76.151], ['Sanchi', 23.4794, 77.7398],
+  ['Mahabalipuram', 12.6208, 80.1945], ['Gokarna', 14.5479, 74.3188], ['Bhimashankar', 19.072, 73.5358], ['Talakaveri', 12.3853, 75.4917], ['Pachmarhi', 22.4674, 78.4346], ['Omkareshwar', 22.2456, 76.151], ['Sanchi', 23.4794, 77.7398],
   ['Nalanda', 25.1357, 85.4438], ['Kaziranga', 26.5775, 93.1711], ['Ziro', 27.5449, 93.8197], ['Dawki', 25.1867, 92.0186], ['Konark', 19.8876, 86.0945], ['Statue of Unity', 21.838, 73.7191], ['Gir National Park', 21.1243, 70.8242],
 ];
 const seen = new Set(towns.map(t => t[0].toLowerCase()));

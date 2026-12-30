@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
-import { DIM, mapStyle } from '@/lib/mapStyle';
+import { DIM, mapStyle, showJourney, wetUntil } from '@/lib/mapStyle';
 import { Ride } from '@/lib/ride';
 import { decode } from '@/lib/polyline';
 import { from, the } from '@/lib/names';
@@ -56,7 +56,7 @@ export default function Safar() {
   }, []);
 
   const clearRoute = useCallback(() => {
-    for (const id of ['trip', 'wet']) (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
+    for (const id of ['trip', 'wet', 'start']) (map.current?.getSource(id) as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features: [] });
   }, []);
 
   const begin = useCallback(async (at: LngLat, name?: string) => {
@@ -102,6 +102,7 @@ export default function Safar() {
     ride.current = r;
     const coordinates = r.drawn();
     for (const id of ['trip', 'wet']) (m.getSource(id) as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
+    (m.getSource('start') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates[0] } });
     if (calm()) { r.following = false; setFollowing(false); showAll(path); setPhase('riding'); return; }
     const o = r.opening();
     m.flyTo({ ...o, duration: 4200, curve: 1.5, essential: true });
@@ -147,6 +148,16 @@ export default function Safar() {
 
   // other countries are dark only on the opening map; a ride may well go through them
   useEffect(() => { const m = map.current; if (m?.getLayer('outside')) m.setPaintProperty('outside', 'fill-opacity', phase === 'idle' ? DIM : 0); }, [phase]);
+
+  // the whole journey at once: its end, or the picture to share
+  const whole = phase === 'end' || sheet === 'share';
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    showJourney(m, whole);
+    if (whole && m.getLayer('wet')) m.setPaintProperty('wet', 'line-gradient', wetUntil(1));
+    else ride.current?.repaint();
+  }, [whole]);
 
   const toggle = useCallback(() => {
     const r = ride.current;
