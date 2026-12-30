@@ -44,7 +44,7 @@ Some names in `data/` and in the tiles are in Hindi. They are translated when th
 - Rivers: India-WRIS, by way of `ramSeraph/indian_water_features`. It is marked CC0 there; check India-WRIS's own terms before launch. Which river joins which, and the direction of flow, were worked out by computer in this project.
 - Satellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0. Check the limits of EOX's public server before heavy traffic.
 - Elevation: Terrain Tiles (Mapzen/Tilezen) on AWS.
-- Rivers outside India and the coastline: Natural Earth. Towns: GeoNames, CC BY 4.0. State borders: MapSVG, CC BY 4.0.
+- Rivers outside India and the coastline: Natural Earth. Ways out to sea (`data/sea-ways.json`): © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. Towns: GeoNames, CC BY 4.0. State borders: MapSVG, CC BY 4.0.
 - Map engine: MapLibre GL JS. Font: Anek Latin (OFL).
 
 ## Launch
