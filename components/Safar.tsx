@@ -203,7 +203,7 @@ export default function Safar() {
         <section className="hello">
           <h1>Where does a raindrop go?</h1>
           <p>Tap anywhere in India and follow a raindrop, river by river, to the sea.</p>
-          <div className="stories">{STORIES.map(s => <button key={s.name} onClick={() => void begin(s.at, s.name)}><b>{s.name}</b>{s.label}</button>)}</div>
+          <div className="stories">{STORIES.map(s => <button key={s.name} onClick={() => void begin(s.at, s.name)}><Icon name="play" /><span><b>{s.name}</b>{s.label}</span></button>)}</div>
         </section>
       )}
       {phase === 'loading' && <p className="wait" role="status">Finding the way</p>}
@@ -217,21 +217,21 @@ export default function Safar() {
 
       {trip && phase !== 'idle' && phase !== 'loading' && phase !== 'valley' && phase !== 'lost' && now && (
         <section className="ride" aria-label="Journey">
+          {!following && phase === 'riding' && <button className="chip" onClick={rejoin}><Icon name="back" />Back to the drop</button>}
           <div className="now">
             <div className="where">
               {phase === 'end' ? (
-                <><h2>{trip.end}</h2><p>{n(trip.km)} km from {from(trip.name)}. {trip.endNote}.</p></>
+                <><h2>{trip.end}</h2><p><span>{n(trip.km)} km from {from(trip.name)}</span><span className="next">{trip.endNote}</span></p></>
               ) : phase === 'flying' ? (
-                <><h2>{trip.name}</h2><p>{n(trip.km)} km to {the(trip.end)}</p></>
+                <><h2>{trip.name}</h2><p><span>{n(trip.km)} km to {the(trip.end)}</span></p></>
               ) : (
                 <><h2 key={now.river}>{now.river}</h2>
-                  <p>{now.passed ? <b>{now.passed.name}</b> : <span>{n(km)} km from {from(trip.name)}</span>}{now.next && <span className="next">Next: {now.next.name}, {n(now.next.km - km)} km</span>}</p></>
+                  <p>{now.passed ? <b>{now.passed.name}</b> : <span>{n(km)} of {n(trip.km)} km</span>}{now.next && <span className="next">Next: {now.next.name}, {n(now.next.km - km)} km</span>}</p></>
               )}
             </div>
             <div className="buttons">
-              {!following && phase === 'riding' && <button className="solid" onClick={rejoin}>Back to the drop</button>}
-              {trip.why && <button className="line" onClick={() => { ride.current?.pause(); setPlaying(false); setSheet('why'); }}>Why not the {trip.why.sea}?</button>}
-              <button className="round" onClick={openShare} aria-label="Make a share card" title="Share card"><Icon name="share" /></button>
+              {trip.why && <button className="quiet" onClick={() => { ride.current?.pause(); setPlaying(false); setSheet('why'); }}><Icon name="why" />Why not the {trip.why.sea}?</button>}
+              <button className={phase === 'end' ? 'solid' : 'quiet'} onClick={openShare}><Icon name="share" />Share</button>
             </div>
           </div>
           <div className="deck">

@@ -16,4 +16,4 @@ export interface Trip {
   profile: number[];  // height in metres, evenly spaced along the path
   events: TripEvent[]; rivers: RiverPart[]; why: Why | null;
 }
-export type Town = [name: string, weight: number, lng: number, lat: number];
+export type Town = [name: string, weight: number, lng: number, lat: number, state?: string, also?: string];

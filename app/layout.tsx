@@ -1,7 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import '@fontsource/rozha-one/latin-400.css';
-import '@fontsource/mukta/latin-400.css';
-import '@fontsource/mukta/latin-600.css';
+import '@fontsource/anek-latin/latin-400.css';
+import '@fontsource/anek-latin/latin-500.css';
+import '@fontsource/anek-latin/latin-600.css';
+import '@fontsource/anek-latin/latin-700.css';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './globals.css';
 

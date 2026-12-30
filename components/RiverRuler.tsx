@@ -5,7 +5,7 @@ import { from } from '@/lib/names';
 import type { Trip } from '@/lib/types';
 
 export interface RulerHandle { move: (km: number) => void }
-const H = 92, TOP = 24, FLOOR = 74;
+const H = 80, TOP = 16, FLOOR = 58;
 
 /**
  * The timeline is the river itself: its fall from source to sea. The playhead

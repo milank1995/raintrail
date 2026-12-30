@@ -31,6 +31,7 @@ To see it at its real speed, use `npm run build` and then `npm start`. `npm run 
 | `data/` | The connected river network (stays on the server) |
 | `public/tiles/` | Map tiles of the rivers. Run `npm run tiles` to rebuild them |
 | `public/outside.json` | Everything outside India, darkened on the opening map. Run `npm run outside` to rebuild it |
+| `public/towns.json` | Towns to search and show, with their state and other names. Run `npm run towns` to add those again |
 
 Some names in `data/` and in the tiles are in Hindi. They are translated when they are shown, by `lib/names.ts`.
 
@@ -40,7 +41,7 @@ Some names in `data/` and in the tiles are in Hindi. They are translated when th
 - Satellite: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0. Check the limits of EOX's public server before heavy traffic.
 - Elevation: Terrain Tiles (Mapzen/Tilezen) on AWS.
 - Rivers outside India and the coastline: Natural Earth. Towns: GeoNames, CC BY 4.0. State borders: MapSVG, CC BY 4.0.
-- Map engine: MapLibre GL JS. Fonts: Rozha One, Mukta (OFL).
+- Map engine: MapLibre GL JS. Font: Anek Latin (OFL).
 
 ## Launch
 

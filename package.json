@@ -8,12 +8,12 @@
     "start": "next start",
     "tiles": "node scripts/build-tiles.mjs",
     "outside": "node scripts/build-outside.mjs",
-    "gaps": "node scripts/fix-gaps.mjs"
+    "gaps": "node scripts/fix-gaps.mjs",
+    "towns": "node scripts/build-towns.mjs"
   },
   "license": "ISC",
   "dependencies": {
-    "@fontsource/mukta": "^6.0.0",
-    "@fontsource/rozha-one": "^6.0.0",
+    "@fontsource/anek-latin": "^6.0.1",
     "maplibre-gl": "^6.23.1",
     "next": "^16.5.3",
     "pngjs": "^7.0.0",
