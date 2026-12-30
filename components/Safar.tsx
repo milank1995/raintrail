@@ -81,7 +81,7 @@ export default function Safar() {
     let t: Trip;
     try {
       for (let tries = 0; ; tries++) {
-        const r = await fetch(`/api/safar?${q}`);
+        const r = await fetch(`/api/safar?${q}`, { cache: 'no-cache' }); // always ask again, so an updated route shows at once
         const body = await r.json();
         if (id !== job.current) return;
         if (!r.ok) throw new Error(body.error);

@@ -16,5 +16,5 @@ export async function GET(req: NextRequest) {
   if (!found) return NextResponse.json({ error: 'No river found within 60 km. Try a little further away.' }, { status: 404 });
   // without terrain the start is only a straight line: say so, and let nobody keep it
   if (!found.sure) return NextResponse.json({ ...found.trip, sure: false }, { headers: { 'Cache-Control': 'no-store' } });
-  return NextResponse.json(found.trip, { headers: { 'Cache-Control': 'public, max-age=3600, s-maxage=2592000' } });
+  return NextResponse.json(found.trip, { headers: { 'Cache-Control': 'public, max-age=0, must-revalidate, s-maxage=2592000' } });
 }
