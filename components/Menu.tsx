@@ -75,7 +75,7 @@ export default function Menu({ onClose, onGo, onRandom }: { onClose: () => void;
               <li>Satellite: {link('https://cloudless.eox.at', 'EOxCloudless')} by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0</li>
               <li>Heights: {link('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles')}</li>
               <li>Towns: {link('https://www.geonames.org', 'GeoNames')}, CC BY 4.0. State borders: MapSVG, CC BY 4.0</li>
-              <li>Coast and rivers outside India: Natural Earth</li>
+              <li>Coast and rivers outside India: Natural Earth. Ways out to sea: © {link('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors')}</li>
               <li>Map engine: MapLibre GL JS. Font: Anek Latin by Ek Type</li>
             </ul>
           </div>

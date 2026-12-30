@@ -228,10 +228,8 @@ for (let i = 0; i < n; i++) {
 for (const r of Object.values(out.abroad)) if (!out.abroad[r.to] && !r.to.includes('Rann')) mouths.push(async () => { const way = await outward(r.p.at(-1)); if (way) r.p = [...r.p, ...way.slice(1)]; return true; });
 await run(mouths, 'mouths');
 
-// 7. From the mouth on to where there is sea on every side.
-const ends = new Map();
-for (let i = 0; i < n; i++) if (next[i] < 0) ends.set(i, next[i] > -1e9 ? meta.term[-1 - next[i]] : out.ends[i]);
-toSea(out, { P, ends, mask });
+// 7. The last stretch, from the mouth round islands and sandbars to the open sea.
+toSea(out, JSON.parse(read('sea-ways.json')), P);
 
 fs.writeFileSync(new URL('../data/bridges.json', import.meta.url), JSON.stringify(out));
 console.log('Saved data/bridges.json. Now run: npm run build');
