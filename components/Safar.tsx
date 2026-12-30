@@ -11,6 +11,7 @@ import Search from './Search';
 import RiverRuler, { type RulerHandle } from './RiverRuler';
 import WhySheet from './WhySheet';
 import ShareSheet from './ShareSheet';
+import Mark from './Mark';
 import { Icon } from './Icon';
 
 setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
@@ -191,7 +192,7 @@ export default function Safar() {
       <div className="shade" aria-hidden="true" />
 
       <header>
-        <button className="brand" onClick={home} aria-label="RainTrail, back to the start">RainTrail</button>
+        <button className="brand" onClick={home} aria-label="RainTrail, back to the start"><Mark /><span>RainTrail</span></button>
         <Search towns={towns} onPick={t => void begin([t[2], t[3]], t[0])} />
         <button className="round" onClick={anywhere} aria-label="Let a raindrop fall at a random place" title="Random place"><Icon name="dice" /></button>
       </header>

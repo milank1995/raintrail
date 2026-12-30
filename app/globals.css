@@ -20,7 +20,8 @@ main[data-phase='idle'] .shade { inset: 0; height: auto; background: radial-grad
 .failed { position: absolute; inset: 40% 24px auto; text-align: center; font-size: 19px; }
 
 header { position: absolute; inset: calc(16px + var(--safe-t)) 20px auto; display: flex; gap: 10px; align-items: center; }
-.brand { font: 400 27px/1 'Rozha One', Georgia, serif; padding: 0; margin-right: auto; text-shadow: 0 1px 14px #042430cc; }
+.brand { display: flex; align-items: center; gap: 8px; flex: none; min-height: 44px; white-space: nowrap; font: 400 27px/1 'Rozha One', Georgia, serif; padding: 0; margin-right: auto; text-shadow: 0 1px 14px #042430cc; }
+.mark { height: 28px; width: auto; flex: none; filter: drop-shadow(0 1px 5px #042430b3); }
 .round { width: 48px; height: 48px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--ink); }
 .round:hover { background: #0a4a60; }
 .search { position: relative; width: min(330px, 52vw); }
@@ -133,5 +134,7 @@ header { position: absolute; inset: calc(16px + var(--safe-t)) 20px auto; displa
   .cut text { font-size: 22px; }
   .sheet { margin-bottom: 12px; }
 }
+/* no room for the name beside the search box */
+@media (max-width: 399px) { .brand { min-width: 44px; } .brand span { display: none; } }
 @media (max-height: 520px) { .where h2 { font-size: 38px; } .hello h1 { font-size: 38px; } .hello p { display: none; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
