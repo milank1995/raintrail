@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ANDAMAN, ARABIAN, BENGAL, DESERT, RANN, SMALL, UNKNOWN, The, english, near, the } from '../names';
 import { encode } from '../polyline';
 import { downhill, lengthOf } from './downhill.mjs';
+import { offshore, outToSea } from './coast';
 import { cutSpurs } from './spurs.mjs';
 import type { LngLat, Trip, TripEvent, RiverPart, Why } from '../types';
 
@@ -138,6 +139,18 @@ export function inIndia(p: LngLat): boolean {
   return beside && w.towns.some(t => distance(p, [t[2], t[3]]) < 1);
 }
 
+/** Where a way enters the sea and then follows the shore for 3 km or more; -1 when it does not. Creeks and river mouths do not count. */
+function intoSea(w: Net, way: LngLat[]): number {
+  const coast = (q: LngLat) => [-STEP, 0, STEP].some(x => [-STEP, 0, STEP].some(y => maskAt(w, [q[0] + x, q[1] + y]) === 0));
+  for (let k = 0; k < way.length; k++) {
+    if (!offshore(way[k]) || !coast(way[k])) continue;
+    let all = 0, wet = 0;
+    for (let i = k + 1; i < way.length && all < 3; i++) { const d = distance(way[i - 1], way[i]); all += d; if (offshore(way[i])) wet += d; }
+    if (all >= 3 && wet > all * 0.7) return k;
+  }
+  return -1;
+}
+
 /** The rivers of the network around a place, as pieces that water can join. */
 function* pieces(w: Net, p: LngLat, km: number) {
   const dy = km / 111.2, dx = dy / Math.cos(p[1] * RAD);
@@ -165,14 +178,24 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
     if (d < 3.2 && w.rank[i] >= 42) d -= 2.3; // a large river a little further away is the better answer
     if (d < best) { best = d; direct = real; u = i; }
   }
-  if (u < 0) return null;
 
   // Not beside a river: let the terrain decide which valley, and so which river, the water takes.
-  let lead: LngLat[] = [], sure = true;
-  if (direct > 2 && !(w.rank[u] >= 42 && direct < 3.2)) {
+  let lead: LngLat[] = [], sure = true, sea = false; // `sea`: the drop runs straight into the sea
+  if (u < 0) {
+    // an island or a headland without a river: down to the shore, when that is close
+    try {
+      const way = await downhill(p, [], 14, q => offshore(q) >= 0.7), out = way && outToSea(way.path[way.path.length - 1]);
+      if (!out) return null;
+      lead = [...way!.path.slice(1), ...out.slice(1)]; sea = true;
+    } catch { return null; }
+  } else if (direct > 2 && !(w.rank[u] >= 42 && direct < 3.2)) {
     try {
       const reach = Math.max(6, direct * 2.2), way = await downhill(p, pieces(w, p, reach * 1.1), reach);
       if (way && lengthOf(way.path) < direct * 9 + 12) { lead = way.path.slice(1); u = way.id; }
+      // Water that has reached the sea does not run along the coast and up into a river mouth.
+      const k = intoSea(w, lead), out = k >= 0 ? outToSea(lead[k]) : null;
+      // in a long estuary, such as the Hooghly's, the river is still the better answer
+      if (out && lengthOf(out) < 22) { lead = [...lead.slice(0, k), ...out]; sea = true; }
     } catch { sure = false; }
   }
 
@@ -181,10 +204,11 @@ export async function findTrip(p: LngLat, given?: string): Promise<{ trip: Trip;
   const parts: { n: string; i: number }[] = [];
   const enter = (n: string) => { if (parts.at(-1)?.n !== n) parts.push({ n, i: raw.length }); };
   let end = '', endNote = 'Journey complete', country = '';
-  if (lead.length && lengthOf([p, ...lead]) > 4) enter(SMALL);
+  if (sea || (lead.length && lengthOf([p, ...lead]) > 4)) enter(SMALL);
   raw.push(...lead);
   joins.push(raw.length); // where the water enters another river
-  for (;;) {
+  if (sea) end = seaAt(raw[raw.length - 1]);
+  else for (;;) {
     enter(w.names[w.name[u]]);
     raw.push([w.lng[u], w.lat[u]]);
     const nx = w.next[u];
