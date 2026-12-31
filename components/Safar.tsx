@@ -39,6 +39,7 @@ export default function Safar() {
   const ride = useRef<Ride | null>(null);
   const marker = useRef<Marker | null>(null);
   const held = useRef<Ride | null>(null);
+  const covered = useRef(false); // a panel is open over the map
   const ruler = useRef<RulerHandle>(null);
   const job = useRef(0);
   const asked = useRef<{ at: LngLat; name?: string } | null>(null);
@@ -123,7 +124,9 @@ export default function Safar() {
       // give the first view a moment to sharpen, but never hold the ride up for long
       await Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 2500))]);
       if (id !== job.current || ride.current !== r) return;
-      r.follow(); r.play(); setPlaying(true); setPhase('riding');
+      r.follow(); setPhase('riding');
+      if (covered.current) held.current = r; // starts when the panel closes
+      else { r.play(); setPlaying(true); }
     });
   }, [showAll, clearRoute]);
 
@@ -208,6 +211,7 @@ export default function Safar() {
     if (phase === 'end') { r.follow(); setFollowing(true); setPhase('riding'); }
     r.play(); setPlaying(true);
   }, [phase]);
+  useEffect(() => { covered.current = menu || !!sheet; }, [menu, sheet]);
   const rejoin = () => { ride.current?.follow(); setFollowing(true); };
   // a panel over the map holds the ride; it goes on by itself afterwards, but only if it was moving
   const hold = () => { const r = ride.current; held.current = r?.playing ? r : null; r?.pause(); setPlaying(false); };
