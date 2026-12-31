@@ -28,7 +28,7 @@ main[data-phase='idle'] .shade { background: radial-gradient(ellipse 62% 78% at 
 .solid, .quiet { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 18px 0 14px; border-radius: 12px; font-weight: 600; white-space: nowrap; transition: background .15s; }
 .solid { background: var(--water); color: var(--deep); }
 .solid:hover { background: var(--bright); }
-.solid:disabled { opacity: .5; cursor: default; }
+.solid:disabled, .quiet:disabled { opacity: .5; cursor: default; }
 .quiet { background: var(--raised); }
 .quiet:hover { background: #14526a; }
 

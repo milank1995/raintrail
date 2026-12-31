@@ -38,6 +38,7 @@ export default function Safar() {
   const map = useRef<MapLibre | null>(null);
   const ride = useRef<Ride | null>(null);
   const marker = useRef<Marker | null>(null);
+  const held = useRef<Ride | null>(null);
   const ruler = useRef<RulerHandle>(null);
   const job = useRef(0);
   const asked = useRef<{ at: LngLat; name?: string } | null>(null);
@@ -208,8 +209,11 @@ export default function Safar() {
     r.play(); setPlaying(true);
   }, [phase]);
   const rejoin = () => { ride.current?.follow(); setFollowing(true); };
+  // a panel over the map holds the ride; it goes on by itself afterwards, but only if it was moving
+  const hold = () => { const r = ride.current; held.current = r?.playing ? r : null; r?.pause(); setPlaying(false); };
+  const release = () => { const r = held.current; held.current = null; if (r && r === ride.current) { r.play(); setPlaying(true); } };
   // the card needs the whole river in view, so the camera is let go first
-  const openShare = () => { const r = ride.current; r?.pause(); if (r) r.following = false; setPlaying(false); setFollowing(false); setSheet('share'); };
+  const openShare = () => { hold(); if (ride.current) ride.current.following = false; setFollowing(false); setSheet('share'); };
   const pace = (v: number) => { setSpeed(v); keepSpeed(v); if (ride.current) ride.current.speed = v; };
   const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
   const home = () => {
@@ -246,7 +250,7 @@ export default function Safar() {
       <header>
         <button className="brand" onClick={home} aria-label="RainTrail, back to the start"><Mark /><span>RainTrail</span></button>
         <Search towns={towns} onPick={t => void begin([t[2], t[3]], t[0])} />
-        <button className="round" onClick={() => { ride.current?.pause(); setPlaying(false); setMenu(true); }} aria-label="Open the menu" title="Menu"><Icon name="menu" /></button>
+        <button className="round" onClick={() => { hold(); setMenu(true); }} aria-label="Open the menu" title="Menu"><Icon name="menu" /></button>
       </header>
 
       <MapTools look={look} onLook={changeLook} flat={riding ? flat : !tilted} onFlat={tilt} finding={finding} onFind={find} />
@@ -284,8 +288,8 @@ export default function Safar() {
               )}
             </div>
             <div className="buttons">
-              {trip.why && <button className="quiet" onClick={() => { ride.current?.pause(); setPlaying(false); setSheet('why'); }}><Icon name="why" />Why not the {trip.why.sea}?</button>}
-              <button className={phase === 'end' ? 'solid' : 'quiet'} onClick={openShare}><Icon name="share" />Share</button>
+              {trip.why && <button className="quiet" onClick={() => { hold(); setSheet('why'); }}><Icon name="why" />Why not the {trip.why.sea}?</button>}
+              <button className={phase === 'end' ? 'solid' : 'quiet'} onClick={openShare} disabled={phase === 'flying'}><Icon name="share" />Share</button>
             </div>
           </div>
           <div className="deck">
@@ -296,9 +300,9 @@ export default function Safar() {
         </section>
       )}
 
-      {menu && <Menu onClose={() => setMenu(false)} onGo={(at, name) => void begin(at, name)} onRandom={anywhere} />}
-      {sheet === 'why' && trip?.why && <WhySheet trip={trip} onClose={() => setSheet(null)} />}
-      {sheet === 'share' && trip && <ShareSheet trip={trip} map={map} photo={look.ground === 'satellite'} onClose={() => { setSheet(null); if (phase === 'riding') rejoin(); }} />}
+      {menu && <Menu onClose={() => { setMenu(false); release(); }} onGo={(at, name) => void begin(at, name)} onRandom={anywhere} />}
+      {sheet === 'why' && trip?.why && <WhySheet trip={trip} onClose={() => { setSheet(null); release(); }} />}
+      {sheet === 'share' && trip && <ShareSheet trip={trip} map={map} photo={look.ground === 'satellite'} onClose={() => { setSheet(null); if (phase === 'riding') rejoin(); release(); }} />}
     </main>
   );
 }

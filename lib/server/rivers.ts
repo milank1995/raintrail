@@ -143,11 +143,16 @@ export function inIndia(p: LngLat): boolean {
 function intoSea(w: Net, way: LngLat[]): number {
   const coast = (q: LngLat) => [-STEP, 0, STEP].some(x => [-STEP, 0, STEP].some(y => maskAt(w, [q[0] + x, q[1] + y]) === 0));
   const beach = (q: LngLat) => [-0.0025, 0, 0.0025].some(x => [-0.0025, 0, 0.0025].some(y => inSea([q[0] + x, q[1] + y]))); // in the water, or at its edge
-  for (let k = 0; k < way.length; k++) {
-    if (!inSea(way[k]) || !coast(way[k])) continue;
+  // the share of the next `km` for which `test` holds, or 0 when the way ends before that
+  const share = (k: number, km: number, test: (q: LngLat) => boolean) => {
     let all = 0, wet = 0;
-    for (let i = k + 1; i < way.length && all < 2.5; i++) { const d = distance(way[i - 1], way[i]); all += d; if (beach(way[i])) wet += d; }
-    if (all >= 2.5 && wet > all * 0.8) return k;
+    for (let i = k + 1; i < way.length && all < km; i++) { const d = distance(way[i - 1], way[i]); all += d; if (test(way[i])) wet += d; }
+    return all >= km ? wet / all : 0;
+  };
+  for (let k = 0; k < way.length; k++) {
+    if (!coast(way[k])) continue;
+    if (inSea(way[k]) && share(k, 2.5, beach) > 0.8) return k;
+    if (offshore(way[k]) && share(k, 3, q => offshore(q) > 0) > 0.7) return k; // the coarser map, for a way that also cuts a corner of the land
   }
   return -1;
 }

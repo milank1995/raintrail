@@ -45,7 +45,7 @@ export default function ShareSheet({ trip, map, photo, onClose }: { trip: Trip; 
   // the map goes back to its place before the ride takes the camera again
   const close = useCallback(() => { studio.current?.close(); studio.current = null; onClose(); }, [onClose]);
 
-  const file = () => new Promise<File | null>(ok => { if (!card) ok(null); else card.canvas.toBlob(b => ok(b && new File([b], `raintrail-${who.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'journey'}-${size}.jpg`, { type: TYPE })), TYPE, 0.92); });
+  const file = () => new Promise<File | null>(ok => { if (!card) ok(null); else card.canvas.toBlob(b => ok(b && new File([b], `raintrail-${who.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'journey'}-${size}.jpg`, { type: TYPE })), TYPE, 0.92); });
   const share = async () => {
     const f = await file();
     if (f) try { await navigator.share({ files: [f], text: `${text} ${location.href}` }); } catch (e) { if ((e as Error).name !== 'AbortError') setNote('Could not open sharing. Download the picture instead.'); }
