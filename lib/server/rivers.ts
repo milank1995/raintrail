@@ -77,6 +77,9 @@ function net(): Net {
   return cached;
 }
 
+/** Reads the river data ahead of the first question. */
+export function warm() { net(); }
+
 const RAD = Math.PI / 180;
 export function distance(a: LngLat, b: LngLat): number {
   const dx = (b[0] - a[0]) * Math.cos(((a[1] + b[1]) / 2) * RAD), dy = b[1] - a[1];

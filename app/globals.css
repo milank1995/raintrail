@@ -20,6 +20,11 @@ button { cursor: pointer; border: 0; background: none; min-height: 44px; }
 main { position: fixed; inset: 0; }
 .map { position: absolute !important; inset: 0; }
 .map .maplibregl-canvas { outline-offset: -4px; }
+.poster { position: absolute; pointer-events: none; opacity: 0; transition: opacity .7s; }
+.poster img { width: 100%; height: 100%; object-fit: contain; display: block; scale: 1.14; opacity: .85; }
+.poster[data-on] { opacity: 1; }
+/* the same space as room() in Safar.tsx gives the map */
+.poster { inset: 24px 10px 12px min(300px, 26vw); }
 .shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#04243080, transparent 110px); }
 main[data-phase='idle'] .shade { background: radial-gradient(ellipse 62% 78% at 0 100%, #042430e0 30%, #04243000), linear-gradient(#04243080, transparent 110px); }
 .failed { position: absolute; inset: 40% 24px auto; text-align: center; font-size: 19px; }
@@ -223,6 +228,7 @@ header { position: absolute; z-index: 2; inset: calc(16px + var(--safe-t)) 20px 
 .maplibregl-ctrl-attrib-button { filter: invert(1); opacity: .85; }
 
 @media (max-width: 760px) {
+  .poster { inset: 66px 2px 230px; }
   header { inset-inline: 12px; gap: 8px; }
   .tools { right: 12px; }
   .toast { left: 12px; right: 72px; translate: none; width: auto; max-width: none; }

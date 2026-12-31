@@ -71,7 +71,7 @@ export default function Menu({ onClose, onGo, onRandom }: { onClose: () => void;
             <p>It is read only when you press the location button, rounded to about one kilometre, and used only to find the river. RainTrail does not save it, though the web host may keep ordinary access logs for a while. Your journeys are kept in this browser.</p>
             <h3>Data and thanks</h3>
             <ul>
-              <li>Rivers: India-WRIS, by way of {link('https://github.com/ramSeraph/indian_water_features', 'indian_water_features')}</li>
+              <li>Rivers: India-WRIS, by way of {link('https://github.com/ramSeraph/indian_water_features', 'indian_water_features')} and {link('https://datameet.org', 'DataMeet')}</li>
               <li>Satellite: {link('https://cloudless.eox.at', 'EOxCloudless')} by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0</li>
               <li>Heights: {link('https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'Terrain Tiles')}</li>
               <li>Towns: {link('https://www.geonames.org', 'GeoNames')}, CC BY 4.0. State borders: MapSVG, CC BY 4.0</li>

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { findTrip, inIndia } from '@/lib/server/rivers';
+import { findTrip, inIndia, warm } from '@/lib/server/rivers';
 import type { LngLat } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -7,6 +7,8 @@ export const maxDuration = 30; // seconds; terrain may need two tries of 8 s eac
 
 export async function GET(req: NextRequest) {
   const q = req.nextUrl.searchParams;
+  // the page asks for this as it opens, so that the river data is in memory by the first tap
+  if (q.has('warm')) { warm(); return new NextResponse(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }); }
   const lat = Number(q.get('lat') ?? NaN), lng = Number(q.get('lng') ?? NaN);
   const name = q.get('n')?.trim().slice(0, 40) || undefined;
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return NextResponse.json({ error: 'That is not a valid place.' }, { status: 400 });

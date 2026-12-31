@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
-import { DIM, mapStyle, setLook, showJourney, wetUntil } from '@/lib/mapStyle';
+import { DIM, mapStyle, raise, SATELLITE, setLook, showJourney, slow, TERRAIN, wetUntil } from '@/lib/mapStyle';
+import { ground } from '@/lib/ground.mjs';
 import { Ride } from '@/lib/ride';
 import { decode } from '@/lib/polyline';
 import { from, the } from '@/lib/names';
@@ -31,6 +32,15 @@ const STORIES: { label: string; name: string; at: LngLat }[] = [
 ];
 /** Space the opening title needs. On a wide screen it sits over the Arabian Sea; on a phone, below the map. */
 const room = () => innerWidth > 760 ? { top: 24, bottom: 12, left: Math.min(300, innerWidth * 0.26), right: 10 } : { top: 66, bottom: 230, left: 2, right: 2 };
+/** Ask for the ground around a place at once, so that it is in the browser by the time the camera lands. */
+function fetchGround([lng, lat]: LngLat, photo: boolean) {
+  const coarse = slow() ? 1 : 0;
+  for (const [url, z, r] of [[SATELLITE, 12 - coarse, 1], [TERRAIN, 10 - coarse, 0]] as const) {
+    if (url === SATELLITE && !photo) continue;
+    const n = 2 ** z, x = Math.floor(((lng + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan(lat * Math.PI / 180) + 1 / Math.cos(lat * Math.PI / 180)) / Math.PI) / 2) * n);
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) void fetch(url.replace('{z}', `${z}`).replace('{x}', `${x + a}`).replace('{y}', `${y + b}`)).then(q => q.blob()).catch(() => {});
+  }
+}
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function Safar() {
@@ -58,6 +68,7 @@ export default function Safar() {
   const [flat, setFlat] = useState(false);
   const [tilted, setTilted] = useState(false); // how the map stands right now, whatever tilted it
   const [finding, setFinding] = useState(false);
+  const [ready, setReady] = useState(false); // the opening map is drawn
   const view = useRef({ flat: false, photo: true }); // the same, for code that runs outside React
 
   const showAll = useCallback((path: LngLat[], ms = 2600) => {
@@ -80,6 +91,14 @@ export default function Safar() {
     setSheet(null); setMessage(''); setPhase('loading'); setPlaying(false); setFollowing(true); setKm(0);
     marker.current?.setLngLat(at).addTo(m);
     marker.current?.getElement().setAttribute('data-fall', String(id));
+    // fly there right away: the route is found on the way
+    const before = { center: m.getCenter(), zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() };
+    let landed: Promise<unknown> = Promise.resolve();
+    if (!calm()) {
+      raise(m); fetchGround(at, view.current.photo);
+      m.flyTo({ center: at, zoom: 11.2, bearing: 0, pitch: view.current.flat ? 0 : 50, duration: 3000, curve: 1.4, essential: true });
+      landed = new Promise(ok => m.once('moveend', ok));
+    }
     const q = new URLSearchParams({ lat: `${+at[1].toFixed(4)}`, lng: `${+at[0].toFixed(4)}`, ...(name ? { n: name } : {}) });
     let t: Trip;
     try {
@@ -99,7 +118,8 @@ export default function Safar() {
     } catch (e) {
       if (id !== job.current) return;
       setMessage(e instanceof Error && e.message ? e.message : 'Could not find the route. Check your internet and try again.');
-      marker.current?.remove(); setPhase('idle'); setTrip(null);
+      marker.current?.remove(); setPhase('idle'); setTrip(null); clearRoute();
+      if (!calm()) m.easeTo({ ...before, duration: 900 });
       return;
     }
     const path = decode(t.path);
@@ -117,12 +137,10 @@ export default function Safar() {
     for (const id of ['trip', 'wet']) (m.getSource(id) as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
     (m.getSource('start') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates[0] } });
     if (calm()) { r.following = false; setFollowing(false); showAll(path); setPhase('riding'); return; }
-    const o = r.opening();
-    m.flyTo({ ...o, duration: 4200, curve: 1.5, essential: true });
-    m.once('moveend', async () => {
+    void landed.then(async () => {
       if (id !== job.current) return;
-      // give the first view a moment to sharpen, but never hold the ride up for long
-      await Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 2500))]);
+      // a short moment for the ground to sharpen; the ride starts slowly and eases off by itself while tiles are missing
+      if (!m.areTilesLoaded()) await Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 700))]);
       if (id !== job.current || ride.current !== r) return;
       r.follow(); setPhase('riding');
       if (covered.current) held.current = r; // starts when the panel closes
@@ -132,9 +150,14 @@ export default function Safar() {
 
   useEffect(() => {
     let m: MapLibre;
+    void fetch('/api/safar?warm').catch(() => {});
+    // a link to a journey starts at its place, without the map of all India first
+    const q = new URLSearchParams(location.search), lat = Number(q.get('lat') || NaN), lng = Number(q.get('lng') || NaN);
+    const shared: LngLat | null = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) < 80 && Math.abs(lng) <= 180 ? [lng, lat] : null;
     try {
       m = new MapLibre({
-        container: box.current!, style: mapStyle(location.origin), bounds: INDIA, fitBoundsOptions: { padding: room() },
+        container: box.current!, style: mapStyle(location.origin), ...(shared ? { center: shared, zoom: 6 } : { bounds: INDIA, fitBoundsOptions: { padding: room() } }),
+        transformRequest: url => ({ url: ground(url, location.origin) }),
         maxPitch: 76, minZoom: 3, maxZoom: 14.5, pixelRatio: Math.min(devicePixelRatio, innerWidth < 760 ? 1.75 : 2), attributionControl: { compact: true },
         fadeDuration: 200, maxTileCacheZoomLevels: 6, canvasContextAttributes: { antialias: false /* costs a third of each frame on older laptops, and the terrain hides the difference */, powerPreference: 'high-performance' }, dragRotate: true,
       });
@@ -147,16 +170,22 @@ export default function Safar() {
     const free = (e: { originalEvent?: unknown }) => { if (e.originalEvent && ride.current?.following) { ride.current.following = false; m.setCenterClampedToGround(true); setFollowing(false); } };
     m.on('pitchend', () => setTilted(m.getPitch() > 10));
     m.on('dragstart', free); m.on('rotatestart', free); m.on('pitchstart', free); m.on('wheel', free); m.on('touchmove', e => { if (e.points.length > 1) free(e); });
-    m.once('load', () => {
+    // the credits stay folded as sources add theirs, until someone opens them
+    const credits = box.current!.querySelector<HTMLElement>('.maplibregl-ctrl-attrib');
+    let opened = false;
+    credits?.addEventListener('click', () => { opened = true; });
+    const fold = () => { if (!opened) { credits?.classList.remove('maplibregl-compact-show'); credits?.removeAttribute('open'); } };
+    m.on('sourcedata', fold); m.on('styledata', fold); m.on('idle', fold);
+    m.once('load', () => setReady(true));
+    // the style is enough to begin; 'load' would also wait for every tile
+    m.once('style.load', () => {
       const mine = keptLook(); setLookState(mine); setLook(m, mine); view.current.photo = mine.ground === 'satellite';
-      box.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
       if (process.env.NODE_ENV !== 'production' || location.hash === '#test') (window as unknown as Record<string, unknown>).nadi = { map: m, ride };
       void fetch('/towns.json').then(r => r.json()).then((list: Town[]) => {
         setTowns(list);
         (m.getSource('towns') as GeoJSONSource)?.setData({ type: 'FeatureCollection', features: list.map(([n, w, lng, lat]) => ({ type: 'Feature', properties: { n, w }, geometry: { type: 'Point', coordinates: [lng, lat] } })) });
       }).catch(() => {});
-      const q = new URLSearchParams(location.search), lat = Number(q.get('lat') || NaN), lng = Number(q.get('lng') || NaN);
-      if (Number.isFinite(lat) && Number.isFinite(lng)) void begin([lng, lat], q.get('n') ?? undefined);
+      if (shared) void begin(shared, q.get('n') ?? undefined);
     });
     const pauseHidden = () => { if (document.hidden && ride.current?.playing) { ride.current.pause(); setPlaying(false); } };
     document.addEventListener('visibilitychange', pauseHidden);
@@ -184,7 +213,7 @@ export default function Safar() {
   // with no ride on screen the button turns the map itself, which opens seen from above
   const riding = phase === 'flying' || phase === 'riding' || phase === 'end';
   const tilt = () => {
-    if (!riding) { setTilted(!tilted); map.current?.easeTo({ pitch: tilted ? 0 : 50, duration: calm() ? 0 : 900 }); return; }
+    if (!riding) { if (map.current) raise(map.current); setTilted(!tilted); map.current?.easeTo({ pitch: tilted ? 0 : 50, duration: calm() ? 0 : 900 }); return; }
     const f = !flat, r = ride.current;
     setFlat(f); view.current.flat = f;
     if (r) r.flat = f;
@@ -249,6 +278,9 @@ export default function Safar() {
     <main data-phase={phase}>
       <div ref={box} className="map" role="region" aria-label="3D map of India. Tap anywhere to let a raindrop fall." />
       {failed && <p className="failed">The 3D map does not work on this device. Update your browser or try another device.</p>}
+      {/* India at once, while the map itself loads; it sits exactly where the map will draw it */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="poster" data-on={(phase === 'idle' && !ready) || undefined} aria-hidden="true"><img src="/india.webp" alt="" width={720} height={770} fetchPriority="high" /></div>
       <div className="shade" aria-hidden="true" />
 
       <header>

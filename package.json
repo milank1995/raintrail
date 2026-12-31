@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
+    "ground": "node scripts/build-ground.mjs",
     "tiles": "node scripts/build-tiles.mjs",
     "outside": "node scripts/build-outside.mjs",
     "gaps": "node scripts/fix-gaps.mjs",

@@ -5,6 +5,10 @@ import { ENGLISH } from './names';
 export const SATELLITE = 'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg';
 export const TERRAIN = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 export const EXAGGERATION = 1.25;
+/** On a slow connection each tile covers four times the ground: softer, but there in time. */
+export const slow = () => { const c = typeof navigator === 'undefined' ? undefined : (navigator as { connection?: { saveData?: boolean; effectiveType?: string } }).connection; return !!c && (!!c.saveData || /2g|3g/.test(c.effectiveType ?? '')); };
+/** The ground has height only once something tilts the map: the opening map is seen from straight above. */
+export function raise(map: MapLibre) { if (!map.getTerrain() && map.getSource('terrain')) map.setTerrain({ source: 'terrain', exaggeration: EXAGGERATION }); }
 /** How dark everything outside India is on the opening map. */
 export const DIM = 0.55;
 
@@ -65,12 +69,13 @@ export function setLook(map: MapLibre, look: Look) {
 }
 
 export function mapStyle(origin: string): StyleSpecification {
+  const size = slow() ? 512 : 256;
   return {
     version: 8,
     // No glyphs: MapLibre then draws labels with the page's own web fonts (see globals.css).
     sources: {
-      satellite: { type: 'raster', tiles: [SATELLITE], tileSize: 256, maxzoom: 14, attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX (Copernicus Sentinel data 2016), CC BY 4.0' },
-      terrain: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 12, encoding: 'terrarium', attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>' },
+      satellite: { type: 'raster', tiles: [SATELLITE], tileSize: size, maxzoom: 14, attribution: '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by EOX (Copernicus Sentinel data 2016), CC BY 4.0' },
+      terrain: { type: 'raster-dem', tiles: [TERRAIN], tileSize: size, maxzoom: 12, encoding: 'terrarium', attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain Tiles</a>' },
       // the same tiles again: the map wants its own source for shading, apart from the 3D ground
       heights: { type: 'raster-dem', tiles: [TERRAIN], tileSize: 256, maxzoom: 12, encoding: 'terrarium' },
       rivers: { type: 'vector', tiles: [`${origin}/tiles/{z}/{x}/{y}.pbf`], minzoom: 3, maxzoom: 9, attribution: 'Rivers: India-WRIS' },
@@ -82,7 +87,6 @@ export function mapStyle(origin: string): StyleSpecification {
       start: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       wet: { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, tolerance: 0.2, lineMetrics: true },
     },
-    terrain: { source: 'terrain', exaggeration: EXAGGERATION },
     sky: { 'sky-color': '#4f9cc4', 'horizon-color': '#e6efe9', 'fog-color': '#bcd6d8', 'fog-ground-blend': 0.35, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.8, 'atmosphere-blend': 0 },
     layers: [
       { id: 'base', type: 'background', paint: { 'background-color': '#0b2b35' } },

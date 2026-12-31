@@ -1,6 +1,6 @@
 import type { Map as MapLibre } from 'maplibre-gl';
 import type { LngLat, Trip } from './types';
-import { EXAGGERATION, SATELLITE, TERRAIN, wetUntil } from './mapStyle';
+import { EXAGGERATION, SATELLITE, slow, TERRAIN, wetUntil } from './mapStyle';
 
 const RAD = Math.PI / 180;
 const PITCH = 70, STEEP_PITCH = 48; // on the plains, and among high mountains
@@ -175,9 +175,6 @@ export class Ride {
     const s = this.time[b] - this.time[a];
     return (a + (s ? clamp((t - this.time[a]) / s, 0, 1) : 0)) * this.step;
   }
-  /** The view the opening flight should end on, so that the ride starts without a jump. */
-  opening() { return { center: [this.track[0][0], this.track[1][0]] as LngLat, bearing: this.heading[0], pitch: this.flat ? 0 : PITCH, zoom: this.zoom }; }
-
   seek(km: number) {
     this.position = clamp(km, 0, this.km); this.clock = this.sample(this.time, this.position); this.rest = 0;
     if (performance.now() - this.painted >= REPAINT) this.paint(); else this.stale = true; // the loop paints it soon
@@ -276,10 +273,10 @@ export class Ride {
 
   /** Ask for the ground ahead early, so that it is in the browser cache when the camera gets there. */
   private fetchAhead(km: number) {
-    const pace = this.kmAt(this.clock + 9 * this.speed) - km;
+    const pace = this.kmAt(this.clock + 9 * this.speed) - km, coarse = slow() ? 1 : 0;
     for (let s = 1; s <= 5 && this.pending < 8; s++) {
       const ahead = km + (pace * s) / 5, [lng, lat] = this.point(ahead), z = this.height(this.sample(this.level, ahead));
-      for (const [url, zz] of [[SATELLITE, Math.round(z) + 1], [TERRAIN, Math.min(12, Math.floor(z))]] as const) {
+      for (const [url, zz] of [[SATELLITE, Math.round(z) + 1 - coarse], [TERRAIN, Math.min(12, Math.floor(z)) - coarse]] as const) {
         if (url === SATELLITE && !this.photo) continue;
         const n = 2 ** zz, x = Math.floor(((lng + 180) / 360) * n), y = Math.floor(((1 - Math.log(Math.tan(lat * RAD) + 1 / Math.cos(lat * RAD)) / Math.PI) / 2) * n);
         const u = url.replace('{z}', `${zz}`).replace('{x}', `${x}`).replace('{y}', `${y}`);
