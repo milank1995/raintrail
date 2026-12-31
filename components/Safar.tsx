@@ -6,7 +6,7 @@ import { DIM, mapStyle, setLook, showJourney, wetUntil } from '@/lib/mapStyle';
 import { Ride } from '@/lib/ride';
 import { decode } from '@/lib/polyline';
 import { from, the } from '@/lib/names';
-import { addJourney, keepLook, look as keptLook, LOOK, type Look } from '@/lib/keep';
+import { addJourney, keepLook, keepSpeed, look as keptLook, LOOK, speed as keptSpeed, type Look } from '@/lib/keep';
 import type { LngLat, Town, Trip } from '@/lib/types';
 import Search from './Search';
 import RiverRuler, { type RulerHandle } from './RiverRuler';
@@ -14,6 +14,7 @@ import WhySheet from './WhySheet';
 import ShareSheet from './ShareSheet';
 import Mark from './Mark';
 import MapTools from './MapTools';
+import SpeedPick from './SpeedPick';
 import Menu from './Menu';
 import { Icon } from './Icon';
 
@@ -109,7 +110,7 @@ export default function Safar() {
       const now = performance.now();
       if (now - seen > 160 || at === t.km) { seen = now; setKm(at); }
     }, () => { setPlaying(false); setPhase('end'); ride.current?.pause(); setFollowing(false); if (ride.current) ride.current.following = false; showAll(path, 3800); });
-    ride.current = r; Object.assign(r, view.current);
+    ride.current = r; Object.assign(r, view.current); r.speed = keptSpeed(); setSpeed(r.speed);
     const coordinates = r.drawn();
     for (const id of ['trip', 'wet']) (m.getSource(id) as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
     (m.getSource('start') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates[0] } });
@@ -121,7 +122,7 @@ export default function Safar() {
       // give the first view a moment to sharpen, but never hold the ride up for long
       await Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 2500))]);
       if (id !== job.current || ride.current !== r) return;
-      r.speed = 1; setSpeed(1); r.follow(); r.play(); setPlaying(true); setPhase('riding');
+      r.follow(); r.play(); setPlaying(true); setPhase('riding');
     });
   }, [showAll, clearRoute]);
 
@@ -209,7 +210,7 @@ export default function Safar() {
   const rejoin = () => { ride.current?.follow(); setFollowing(true); };
   // the card needs the whole river in view, so the camera is let go first
   const openShare = () => { const r = ride.current; r?.pause(); if (r) r.following = false; setPlaying(false); setFollowing(false); setSheet('share'); };
-  const cycle = () => { const s = speed === 1 ? 2 : speed === 2 ? 4 : 1; setSpeed(s); if (ride.current) ride.current.speed = s; };
+  const pace = (v: number) => { setSpeed(v); keepSpeed(v); if (ride.current) ride.current.speed = v; };
   const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
   const home = () => {
     job.current++; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
@@ -290,14 +291,14 @@ export default function Safar() {
           <div className="deck">
             <button className="play" onClick={toggle} disabled={phase === 'flying'} aria-label={playing ? 'Pause' : phase === 'end' ? 'Play again' : 'Play'}><Icon name={playing ? 'pause' : phase === 'end' ? 'again' : 'play'} /></button>
             <RiverRuler ref={ruler} trip={trip} onSeek={seek} disabled={phase === 'flying'} />
-            <button className="pace" onClick={cycle} aria-label={`Speed ${speed}x`}>{speed}x</button>
+            <SpeedPick speed={speed} onSpeed={pace} />
           </div>
         </section>
       )}
 
       {menu && <Menu onClose={() => setMenu(false)} onGo={(at, name) => void begin(at, name)} onRandom={anywhere} />}
       {sheet === 'why' && trip?.why && <WhySheet trip={trip} onClose={() => setSheet(null)} />}
-      {sheet === 'share' && trip && <ShareSheet trip={trip} map={map} onClose={() => { setSheet(null); if (phase === 'riding') rejoin(); }} />}
+      {sheet === 'share' && trip && <ShareSheet trip={trip} map={map} photo={look.ground === 'satellite'} onClose={() => { setSheet(null); if (phase === 'riding') rejoin(); }} />}
     </main>
   );
 }

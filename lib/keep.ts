@@ -21,3 +21,7 @@ export interface Look { ground: 'satellite' | 'relief'; towns: boolean; rivers: 
 export const LOOK: Look = { ground: 'satellite', towns: true, rivers: true, states: true };
 export const look = (): Look => ({ ...LOOK, ...read<Partial<Look>>('look', {}) });
 export const keepLook = (l: Look) => write('look', l);
+
+export const SPEEDS = [0.5, 1, 2, 4, 8];
+export const speed = () => { const v = read<number>('speed', 1); return SPEEDS.includes(v) ? v : 1; };
+export const keepSpeed = (v: number) => write('speed', v);

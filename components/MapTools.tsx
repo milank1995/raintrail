@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { Look } from '@/lib/keep';
 import { Icon } from './Icon';
+import { useAway } from './useAway';
 
 const SHOW: [key: 'towns' | 'rivers' | 'states', label: string][] = [['towns', 'Town names'], ['rivers', 'Other rivers'], ['states', 'State borders']];
 
@@ -10,21 +11,7 @@ const SHOW: [key: 'towns' | 'rivers' | 'states', label: string][] = [['towns', '
 export default function MapTools({ look, onLook, flat, onFlat, finding, onFind }: { look: Look; onLook: (l: Look) => void; flat: boolean; onFlat: () => void; finding: boolean; onFind: () => void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (box.current?.contains(e.target as Node)) return;
-      setOpen(false);
-      if (!(e.target as Element).closest('.map')) return;
-      // this tap only closes the panel: keep its click from the map, where it would let a raindrop fall
-      const stop = (c: MouseEvent) => c.stopPropagation();
-      addEventListener('click', stop, { capture: true, once: true });
-      addEventListener('pointerdown', () => removeEventListener('click', stop, true), { capture: true, once: true }); // a drag may end without a click
-    };
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
-    addEventListener('pointerdown', away); addEventListener('keydown', key);
-    return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', key); };
-  }, [open]);
+  useAway(box, open, useCallback(() => setOpen(false), []));
 
   return (
     <div className="tools" ref={box}>

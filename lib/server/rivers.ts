@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ANDAMAN, ARABIAN, BENGAL, DESERT, RANN, SMALL, UNKNOWN, The, english, near, the } from '../names';
 import { encode } from '../polyline';
 import { downhill, lengthOf } from './downhill.mjs';
-import { offshore, outToSea } from './coast';
+import { inSea, offshore, outToSea } from './coast';
 import { cutSpurs } from './spurs.mjs';
 import type { LngLat, Trip, TripEvent, RiverPart, Why } from '../types';
 
@@ -139,14 +139,15 @@ export function inIndia(p: LngLat): boolean {
   return beside && w.towns.some(t => distance(p, [t[2], t[3]]) < 1);
 }
 
-/** Where a way enters the sea and then follows the shore for 3 km or more; -1 when it does not. Creeks and river mouths do not count. */
+/** Where a way enters the sea and then follows the shore for 2.5 km or more; -1 when it does not. Creeks and river mouths do not count. */
 function intoSea(w: Net, way: LngLat[]): number {
   const coast = (q: LngLat) => [-STEP, 0, STEP].some(x => [-STEP, 0, STEP].some(y => maskAt(w, [q[0] + x, q[1] + y]) === 0));
+  const beach = (q: LngLat) => [-0.0025, 0, 0.0025].some(x => [-0.0025, 0, 0.0025].some(y => inSea([q[0] + x, q[1] + y]))); // in the water, or at its edge
   for (let k = 0; k < way.length; k++) {
-    if (!offshore(way[k]) || !coast(way[k])) continue;
+    if (!inSea(way[k]) || !coast(way[k])) continue;
     let all = 0, wet = 0;
-    for (let i = k + 1; i < way.length && all < 3; i++) { const d = distance(way[i - 1], way[i]); all += d; if (offshore(way[i])) wet += d; }
-    if (all >= 3 && wet > all * 0.7) return k;
+    for (let i = k + 1; i < way.length && all < 2.5; i++) { const d = distance(way[i - 1], way[i]); all += d; if (beach(way[i])) wet += d; }
+    if (all >= 2.5 && wet > all * 0.8) return k;
   }
   return -1;
 }

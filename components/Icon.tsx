@@ -17,6 +17,10 @@ const PATHS = {
   info: <><circle cx="12" cy="12" r="8.500" /><path d="M12 11v5M12 8h.01" /></>,
   next: <path d="m9 5 7 7-7 7" />,
   prev: <path d="m15 5-7 7 7 7" />,
+  tick: <path d="m5 12.500 4.500 4.500L19 7.500" />,
+  chat: <path d="M4.500 19.500 5.700 16A7.500 7.500 0 1 1 8.500 18.700Z" />,
+  down: <path d="M12 4v11m0 0 4.500-4.500M12 15l-4.500-4.500M5 19.500h14" />,
+  copy: <><rect x="8.500" y="8.500" width="11" height="11" rx="2.500" /><path d="M15.500 5.500A1.500 1.500 0 0 0 14 4.500H6.500a2 2 0 0 0-2 2V14a1.500 1.500 0 0 0 1 1.500" /></>,
   close: <path d="m6 6 12 12M18 6 6 18" />,
 };
 export function Icon({ name }: { name: keyof typeof PATHS }) {

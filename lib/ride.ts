@@ -14,6 +14,7 @@ const SLOW = 3;             // km/s at LOW; doubles with each zoom level up
 const CLIMB = 0.45;         // zoom levels per second
 const PATIENCE = 1.5;       // seconds a tile may be missing before the ride slows
 const SLOWEST = 0.6;        // share of the planned speed to keep while waiting
+const LOFT = 4;             // from this speed on, fly higher instead of passing the ground faster
 const HOLD = 6;             // km to stay low on either side of a stop
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -220,7 +221,7 @@ export class Ride {
       this.wait(raw);
       // lower than planned among mountains, so slower too: the ground passes at the same pace
       const plan = this.sample(this.level, this.position);
-      this.rate = this.speed * this.flow * 2 ** (plan - this.height(plan));
+      this.rate = this.speed * this.flow * 2 ** (plan - this.height(plan) - this.loft());
       this.clock += dt * this.rate;
       this.position = this.kmAt(this.clock);
       this.watch(raw);
@@ -253,7 +254,9 @@ export class Ride {
   }
 
   /** The planned zoom, kept closer to the ground among mountains. */
-  private height(level: number): number { return Math.max(level, HIGH + (STEEP_ZOOM - HIGH) * this.steep); }
+  private height(level: number): number { return Math.max(level, HIGH + (STEEP_ZOOM - HIGH) * this.steep) - this.loft(); }
+  /** Zoom levels to stay higher up at great speed, so that the ground, and the tiles to load, pass no faster than at LOFT. */
+  private loft(): number { return Math.max(0, Math.log2(this.speed / LOFT)); }
 
   /** Four times a second, see how mountainous the ground around the drop is. */
   private measure() {
