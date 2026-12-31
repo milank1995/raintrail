@@ -23,6 +23,7 @@ main { position: fixed; inset: 0; }
 .poster { position: absolute; pointer-events: none; opacity: 0; transition: opacity .7s; }
 .poster img { width: 100%; height: 100%; object-fit: contain; display: block; scale: 1.14; opacity: .85; }
 .poster[data-on] { opacity: 1; }
+[data-linked] .poster { display: none; }
 /* the same space as room() in Safar.tsx gives the map */
 .poster { inset: 24px 10px 12px min(300px, 26vw); }
 .shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(#04243080, transparent 110px); }

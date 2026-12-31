@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import { Map as MapLibre, Marker, LngLatBounds, setWorkerUrl, type GeoJSONSource, type LngLatLike } from 'maplibre-gl';
 import { DIM, mapStyle, raise, SATELLITE, setLook, showJourney, slow, TERRAIN, wetUntil } from '@/lib/mapStyle';
 import { ground } from '@/lib/ground.mjs';
 import { Ride } from '@/lib/ride';
@@ -19,7 +19,8 @@ import SpeedPick from './SpeedPick';
 import Menu from './Menu';
 import { Icon } from './Icon';
 
-setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
+const WORKER = new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url);
+setWorkerUrl(WORKER.toString());
 
 /** valley: the terrain was missing, so asking again soon. lost: it is still missing. */
 type Phase = 'idle' | 'loading' | 'valley' | 'lost' | 'flying' | 'riding' | 'end';
@@ -41,6 +42,10 @@ function fetchGround([lng, lat]: LngLat, photo: boolean) {
     for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) void fetch(url.replace('{z}', `${z}`).replace('{x}', `${x + a}`).replace('{y}', `${y + b}`)).then(q => q.blob()).catch(() => {});
   }
 }
+/** Waits until the route line is on the map, but never past the given moment. */
+async function lineDrawn(m: MapLibre, until: number, stale: () => boolean) {
+  while (!stale() && performance.now() < until && !m.isSourceLoaded('trip') && !m.queryRenderedFeatures({ layers: ['trip'] }).length) await new Promise(ok => setTimeout(ok, 50));
+}
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export default function Safar() {
@@ -52,6 +57,7 @@ export default function Safar() {
   const covered = useRef(false); // a panel is open over the map
   const ruler = useRef<RulerHandle>(null);
   const job = useRef(0);
+  const origin = useRef<{ center: LngLatLike; zoom: number; pitch: number; bearing: number } | null>(null); // the view before the first of several quick taps
   const asked = useRef<{ at: LngLat; name?: string } | null>(null);
   const [phase, setPhase] = useState<Phase>('idle');
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -92,7 +98,7 @@ export default function Safar() {
     marker.current?.setLngLat(at).addTo(m);
     marker.current?.getElement().setAttribute('data-fall', String(id));
     // fly there right away: the route is found on the way
-    const before = { center: m.getCenter(), zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() };
+    const before = origin.current ??= { center: m.getCenter(), zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() };
     let landed: Promise<unknown> = Promise.resolve();
     if (!calm()) {
       raise(m); fetchGround(at, view.current.photo);
@@ -110,7 +116,7 @@ export default function Safar() {
         if (body.sure !== false) { t = body; break; }
         // the terrain could not be read, so this route is a guess: never show it
         clearRoute(); setTrip(null);
-        if (tries === RETRIES) { setPhase('lost'); return; }
+        if (tries === RETRIES) { origin.current = null; setPhase('lost'); return; }
         setPhase('valley');
         await new Promise(ok => setTimeout(ok, RETRY_AFTER));
         if (id !== job.current) return;
@@ -119,7 +125,9 @@ export default function Safar() {
       if (id !== job.current) return;
       setMessage(e instanceof Error && e.message ? e.message : 'Could not find the route. Check your internet and try again.');
       marker.current?.remove(); setPhase('idle'); setTrip(null); clearRoute();
-      if (!calm()) m.easeTo({ ...before, duration: 900 });
+      if (calm()) { origin.current = null; return; }
+      m.easeTo({ ...before, duration: 900 });
+      m.once('moveend', () => { if (id === job.current) origin.current = null; });
       return;
     }
     const path = decode(t.path);
@@ -136,12 +144,15 @@ export default function Safar() {
     const coordinates = r.drawn();
     for (const id of ['trip', 'wet']) (m.getSource(id) as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates } });
     (m.getSource('start') as GeoJSONSource).setData({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: coordinates[0] } });
-    if (calm()) { r.following = false; setFollowing(false); showAll(path); setPhase('riding'); return; }
+    if (calm()) { origin.current = null; r.following = false; setFollowing(false); showAll(path); setPhase('riding'); return; }
     void landed.then(async () => {
       if (id !== job.current) return;
       // a short moment for the ground to sharpen; the ride starts slowly and eases off by itself while tiles are missing
-      if (!m.areTilesLoaded()) await Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 700))]);
+      const sharp = m.areTilesLoaded() ? null : Promise.race([new Promise(ok => m.once('idle', ok)), new Promise(ok => setTimeout(ok, 700))]);
+      // on a slow connection the route line may come later than the camera: hold the drop for it, two seconds at most
+      await Promise.all([sharp, lineDrawn(m, performance.now() + 2000, () => id !== job.current)]);
       if (id !== job.current || ride.current !== r) return;
+      origin.current = null;
       r.follow(); setPhase('riding');
       if (covered.current) held.current = r; // starts when the panel closes
       else { r.play(); setPlaying(true); }
@@ -250,7 +261,7 @@ export default function Safar() {
   const pace = (v: number) => { setSpeed(v); keepSpeed(v); if (ride.current) ride.current.speed = v; };
   const seek = useCallback((v: number) => { const r = ride.current; if (!r) return; if (phase === 'end') setPhase('riding'); if (!r.following) { r.follow(); setFollowing(true); } r.seek(v); setKm(v); }, [phase]);
   const home = () => {
-    job.current++; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
+    job.current++; origin.current = null; ride.current?.stop(); ride.current = null; marker.current?.remove(); setTrip(null); setPhase('idle'); setSheet(null); history.replaceState(null, '', '/');
     clearRoute(); setTilted(false);
     map.current?.fitBounds(INDIA, { pitch: 0, bearing: 0, duration: calm() ? 0 : 2200, padding: room() });
   };
@@ -276,6 +287,8 @@ export default function Safar() {
 
   return (
     <main data-phase={phase}>
+      {/* the map's worker draws every line and name: ask for it with the page, not only once the map starts */}
+      <link rel="modulepreload" href={WORKER.pathname} />
       <div ref={box} className="map" role="region" aria-label="3D map of India. Tap anywhere to let a raindrop fall." />
       {failed && <p className="failed">The 3D map does not work on this device. Update your browser or try another device.</p>}
       {/* India at once, while the map itself loads; it sits exactly where the map will draw it */}
